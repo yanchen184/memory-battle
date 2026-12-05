@@ -8,7 +8,7 @@
 
 import http from 'http';
 import { WebSocketServer } from 'ws';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 
 const VERSION = '1.1.0';
 
@@ -214,7 +214,7 @@ function clearRoomTimers(room) {
 // ============================================
 
 function createRoom(gridSize, isPrivate) {
-  const roomId = uuidv4().slice(0, 8).toUpperCase();
+  const roomId = randomUUID().slice(0, 8).toUpperCase();
   const room = {
     id: roomId,
     gridSize,
@@ -576,13 +576,13 @@ function handleJoinGame(ws, payload) {
   leaveRoom(ws);
 
   const player = {
-    id: uuidv4(),
+    id: randomUUID(),
     name: (typeof playerName === 'string' && playerName.trim().slice(0, MAX_NAME_LENGTH)) || 'Player',
     avatar: (typeof avatar === 'string' && avatar) || '👤',
     score: 0,
     ws,
     isReady: false,
-    reconnectToken: uuidv4(),
+    reconnectToken: randomUUID(),
     disconnectTimer: null,
   };
 

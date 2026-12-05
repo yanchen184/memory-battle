@@ -44,11 +44,14 @@ Hub 的 Railway 開關機排程已停用，2026-04-22 至 04-25 查到的 8 次�
 |---|---|
 | OpenSpec 嚴格驗證 | ✅ 5 份通過 |
 | `npx tsc -b` | ✅ 0 錯誤 |
-| `npm test` | ✅ 41 條通過 |
-| `npm run test:e2e` | ✅ 5 條通過（HEAD 正式建置 + 本機 server，含手機 390×844） |
-| `npm run build` | ✅ 成功；`src/index.css:6` 的 Google Fonts `@import` 排在 `@tailwind` 之後，建置警告該行被忽略（既有問題，未改） |
+| `npm test` | ✅ 44 條通過（vitest 4.1.12） |
+| `npm run test:e2e` | ✅ 6 條通過（HEAD 正式建置 + 本機 server，含手機 390×844、像素字型載入 UI-6） |
+| `npm run build` | ✅ 成功，無警告；Google Fonts `@import` 移到 `src/index.css` 第一行，建置後 CSS 以它開頭 |
 | `npx eslint .` | ✅ 0 錯誤、3 個既有警告 |
-| `npm audit --omit=dev` | ❌ 3 個弱點（1 高、2 中），來自 react-router-dom 6.x 依賴的 `@remix-run/router`；只有升到 7.x 才修，屬破壞性升級，未改 |
+| `npm audit`（根目錄，含 dev） | ✅ 0 個弱點：react-router-dom 6.30.3 換成 `react-router` 7.18.7（API 相容，路由測試 RTE-1～3），vitest 3 → 4，其餘 `npm audit fix` |
+| `npm audit`（`server/`） | ✅ 0 個弱點：ws 8.23.1；uuid 改用 Node 內建 `crypto.randomUUID` |
+
+升級後全部套件的 `engines` 都接受 Node 20.19（部署 workflow 用 Node 20）。`react-router` 的 npm `latest` 是 8.x（要求 Node ≥ 22.22），本專案鎖 7.x。
 
 原基線的 8 個缺口都已修正，對應測試改為斷言正確行為：
 
@@ -73,7 +76,35 @@ Hub 的 Railway 開關機排程已停用，2026-04-22 至 04-25 查到的 8 次�
 |---|---|---|
 | 隱藏資訊 | 不送未翻開的牌面（SRV-2） | 送出全部牌面（讀碼） |
 | 可隔離測試 | 本機啟動，單元與 E2E 都連它 | 無法本機隔離；正式站 `/health` 回 404 |
-| 維運現況 | 與 `memory-battle-server` 的 `index.js` 相同 | Railway 排程已停用，近 8 次執行失敗 |
+| 維運現況 | 本 PR 已改寫；`yanchen184/memory-battle-server`（唯一 commit `b1b0874`，2026-02-08）的 `index.js` 等於本 PR 之前的版本，沒有本 PR 的修正 | Railway 排程已停用，近 8 次執行失敗 |
+
+### 與 Game Hub 的協定差異
+
+Hub 讀的是 `yanchen184/love-letter-server` 的 `master`（`aeb2566`）。GitHub deployments 顯示 Railway 環境 `game-hub-server / production` 最後一次部署就是 `aeb2566`（2026-02-24），所以正式 Hub 跑的就是這版程式碼。
+
+| 項目 | 本 PR 前端送／收 | repo 內 server | Game Hub（`server.js`、`games/memory-battle/index.js`） |
+|---|---|---|---|
+| 房號加入 | `JOIN_GAME` 帶 `roomId`、`isPrivate` | 支援 | 不讀這兩個欄位，一律依 `gridSize` 自動配對 |
+| 斷線重連 | 送 `RECONNECT { reconnectToken }`，收 `reconnectToken` | 支援 | 沒有 `RECONNECT` 分支；重連要在 `JOIN_GAME` 帶 `reconnectPlayerId`，也不發 `reconnectToken` |
+| 對手斷線提示 | 收 `PLAYER_DISCONNECTED` | 會送 | 不送 |
+| 未翻牌面 | 只需翻開的牌 | 隱藏 | `getPublicState()` 每張牌都送 `symbol`、`symbolId` |
+
+結論：前端不設 `VITE_WS_URL` 時會連 Hub，即使 Hub 恢復，房號加入、重新整理回座位與離線提示都不會運作，牌面也會外洩。
+
+### 正式環境現況（2026-12-06 唯讀 GET）
+
+| 網址 | 結果 |
+|---|---|
+| `https://yanchen184.github.io/memory-battle/` | 404；`gh api repos/yanchen184/memory-battle/pages` 也回 404（Pages 站台目前不存在） |
+| `https://love-letter-server-production.up.railway.app/health` | 404 `Application not found` |
+| `https://memory-battle-server-production.up.railway.app/health` | 404 `Application not found` |
+
+### 建議
+
+1. 正式後端用 repo 內 `server/`：在 Railway 新建服務，根目錄設 `server`（已有 `package.json`、`Procfile`、`railway.json`），提供 `/health`。
+2. 拿到網址後，在 GitHub repo 設 Actions 變數 `VITE_WS_URL`，`deploy.yml` 的 Build 步驟加 `env: VITE_WS_URL: ${{ vars.VITE_WS_URL }}`，正式建置才不會連 Hub。
+3. Pages 站台目前查不到（API 404）；合併前先到 repo Settings → Pages 確認來源設為 GitHub Actions。
+4. `memory-battle-server` repo 不再維護，或改成同步本 repo 的 `server/`；不要部署它現在的版本。
 
 ## 重跑
 
@@ -108,6 +139,6 @@ E2E 會以 `VITE_WS_URL=ws://localhost:3102` 建置到 `dist/e2e`，並在 3102 
 
 ## 待決
 
-1. 正式後端位址：未設 `VITE_WS_URL` 時前端仍連 Game Hub（`src/hooks/useWebSocket.ts:10-13`）。要部署 repo 內 server 時，需決定主機並設定 `VITE_WS_URL`。
+1. 正式後端位址：未設 `VITE_WS_URL` 時前端仍連 Game Hub（`src/hooks/useWebSocket.ts:10-13`），協定不相容（見上表）。是否照「建議」部署 repo 內 server 並設定 `VITE_WS_URL`。
 2. 是否合併並重新部署。合併到 `master` 會觸發 GitHub Pages 部署。
-3. react-router-dom 是否升到 7.x 以消除 audit 弱點。
+3. 像素字型：修正 `@import` 後英數字改用 Press Start 2P（原設計），中文仍是系統字型；這是全站可見的字型變化。

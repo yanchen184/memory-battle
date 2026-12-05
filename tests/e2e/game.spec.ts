@@ -81,6 +81,17 @@ test('UI-1 HEAD 首頁打得開，三種模式與戰績區都在', async ({ page
   expect(errors).toEqual([])
 })
 
+test('UI-6 正式建置的 CSS 以字型 @import 開頭，瀏覽器實際載入 Press Start 2P', async ({ page }) => {
+  await page.goto(APP)
+  const href = await page.locator('link[rel="stylesheet"]').first().getAttribute('href')
+  const css = await (await page.request.get(new URL(href!, APP).href)).text()
+  expect(css.startsWith('@import"https://fonts.googleapis.com/css2?family=Press+Start+2P')).toBe(true)
+  await expect.poll(() => page.evaluate(async () => {
+    await document.fonts.ready
+    return [...document.fonts].some((face) => face.family.includes('Press Start 2P') && face.status === 'loaded')
+  })).toBe(true)
+})
+
 test('UI-2 本地雙人玩到結算存一筆戰績，再玩一局後回選單看得到', async ({ page }) => {
   await startLocal(page, '本地雙人對戰')
   await playToEnd([page])

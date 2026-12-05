@@ -3,7 +3,7 @@
  */
 
 import { useCallback } from 'react';
-import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router';
 import { HistoryPanel } from './components';
 import { LocalMatch } from './screens/LocalMatch';
 import { OnlineMatch } from './screens/OnlineMatch';
