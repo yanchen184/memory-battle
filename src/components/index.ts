@@ -15,3 +15,7 @@ export { VictoryScreen } from './VictoryScreen';
 export { Lobby } from './Lobby';
 export { ConnectionStatus } from './ConnectionStatus';
 export { CollectedCards } from './CollectedCards';
+export { HistoryPanel } from './HistoryPanel';
+export { MatchView } from './MatchView';
+export { OnlineLobby } from './OnlineLobby';
+export { WaitingRoom } from './WaitingRoom';

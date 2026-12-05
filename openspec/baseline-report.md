@@ -1,8 +1,8 @@
 # 記憶翻牌現況基線
 
-程式基準 `2451479`，驗證日期 2026-12-05。產品程式碼沒有修改。
+程式基準 `2451479`，2026-12-05 建立基線；2026-12-06 在分支 `yanchen184/openspec-memory-battle-baseline` 修正。
 
-**目前沒有可玩的線上版，HEAD 也打不開；最後成功部署的 `ec62b21` 可在本機玩完三種模式。**
+**HEAD 已可建置並打開，本地、AI、線上（repo 內 server）三種模式都能玩到結算並存戰績，線上支援房號加入與斷線重連。正式環境仍是 404，未部署。**
 
 ## 來源與部署
 
@@ -25,10 +25,10 @@ Hub 的 Railway 開關機排程已停用，2026-04-22 至 04-25 查到的 8 次�
 |---|---|---|
 | 未翻開的牌 | 不送出牌面 | 送出全部牌面，玩家可從網路訊息看到 |
 | 配對者欄位 | 沒有 `matchedBy` | 有 |
-| 輸入房號加入 | 沒有回應 | 當成配對代碼，兩人輸入同一字串會彼此配對，但進不了畫面上的房間 |
-| 斷線重連 | 沒有 | 後端有 30 秒重連，前端沒有使用 |
+| 輸入房號加入 | 2026-12-06 起支援私人房與錯誤回應（SRV-7） | 當成配對代碼，兩人輸入同一字串會彼此配對，但進不了畫面上的房間 |
+| 斷線重連 | 2026-12-06 起 30 秒寬限期 + reconnectToken（SRV-6、SRV-10、SRV-11） | 後端有 30 秒重連，前端沒有使用 |
 
-版本標示不一致：選單 v3.0.0、大廳 v2.0.0、`package.json` 0.0.0、server 1.0.0。
+版本標示不一致：選單 v3.0.0、大廳 v2.0.0、`package.json` 0.0.0、`server/package.json` 1.0.0、`server/index.js` 1.1.0。
 
 既有文件與現況不符：
 
@@ -38,31 +38,46 @@ Hub 的 Railway 開關機排程已停用，2026-04-22 至 04-25 查到的 8 次�
 
 ## 驗證結果
 
+2026-12-06，分支 HEAD：
+
 | 檢查 | 結果 |
 |---|---|
 | OpenSpec 嚴格驗證 | ✅ 5 份通過 |
-| `npm test` | ✅ 29 條通過，其中 9 條重現缺口 |
-| `npm run test:e2e` | ✅ 4 條通過；UI-1 重現 HEAD 打不開 |
-| `npm run build` | ❌ 4 個 TypeScript 錯誤（`src/App.tsx`、`src/hooks/useWebSocket.ts`） |
-| `npx eslint .` | ❌ 15 個錯誤、4 個警告，都在既有的 `src/` |
-| `npm audit --omit=dev` | ❌ 3 個弱點（1 高、2 中），來自 React Router |
+| `npx tsc -b` | ✅ 0 錯誤 |
+| `npm test` | ✅ 41 條通過 |
+| `npm run test:e2e` | ✅ 5 條通過（HEAD 正式建置 + 本機 server，含手機 390×844） |
+| `npm run build` | ✅ 成功；`src/index.css:6` 的 Google Fonts `@import` 排在 `@tailwind` 之後，建置警告該行被忽略（既有問題，未改） |
+| `npx eslint .` | ✅ 0 錯誤、3 個既有警告 |
+| `npm audit --omit=dev` | ❌ 3 個弱點（1 高、2 中），來自 react-router-dom 6.x 依賴的 `@remix-run/router`；只有升到 7.x 才修，屬破壞性升級，未改 |
 
-名稱含「缺口」的測試斷言目前的錯誤行為；通過代表錯誤仍在，修正後要改寫。
+原基線的 8 個缺口都已修正，對應測試改為斷言正確行為：
 
-已重現的缺口：
+| # | 缺口 | 測試 |
+|---|---|---|
+| 1 | HEAD 打不開、無法建置 | UI-1、`npm run build` |
+| 2 | 三種模式不存戰績；玩家 2 獲勝記錯人 | HIS-2、HIS-3、UI-2～UI-4 |
+| 3 | 判定前剛好逾時算錯分或換兩次人 | LOC-8、LOC-9、SRV-12 |
+| 4 | 判定中離開再開局，第一次點牌無效 | LOC-10 |
+| 5 | 無法用房號加入 | SRV-7、UI-4 |
+| 6 | 同一連線可與自己配對 | SRV-8 |
+| 7 | PORT=7080 時 server 無法啟動 | SRV-9 |
+| 8 | 開發模式一次配對計 2 分 | LOC-11 |
 
-1. HEAD 打不開，也無法建置（UI-1）。
-2. 三種模式都不存戰績（HIS-2、UI-2～UI-4）；補齊欄位後，玩家 2 獲勝仍會記錯人（HIS-3）。
-3. 判定前剛好逾時，會算錯分數或換兩次人（LOC-8、LOC-9）。
-4. 判定中離開再開局，第一次點牌無效（LOC-10）。
-5. 無法用房號加入朋友的房間（SRV-7）。
-6. 同一連線可與自己配對（SRV-8）。
-7. 以環境變數設定 PORT 時，健康檢查的 port 算錯，7080 會讓 server 無法啟動（SRV-9）。
-8. 開發模式下，一次配對計 2 分（LOC-11）。
+新增：斷線重連（SRV-6、SRV-10、SRV-11、UI-4 重新整理後回到原局）、手機版面（UI-5，含回合標籤不壓到玩家卡）。
+
+## 後端選型
+
+選 repo 內 `server/`，依據：
+
+| 比較項 | repo 內 server | Game Hub |
+|---|---|---|
+| 隱藏資訊 | 不送未翻開的牌面（SRV-2） | 送出全部牌面（讀碼） |
+| 可隔離測試 | 本機啟動，單元與 E2E 都連它 | 無法本機隔離；正式站 `/health` 回 404 |
+| 維運現況 | 與 `memory-battle-server` 的 `index.js` 相同 | Railway 排程已停用，近 8 次執行失敗 |
 
 ## 重跑
 
-需要 Node 22 以上、`server/` 已安裝依賴，以及含 `ec62b21` 的 git 歷史。
+需要 Node 22 以上，且 `server/` 已安裝依賴。
 
 ```bash
 npm test
@@ -70,7 +85,7 @@ npm run test:e2e
 npx -y @fission-ai/openspec@2.3.0 validate --specs --strict --no-interactive
 ```
 
-E2E 截圖在 `dist/test-results/`，每次執行會重新產生。測試只連本機 server。
+E2E 會以 `VITE_WS_URL=ws://localhost:3102` 建置到 `dist/e2e`，並在 3102 啟動 repo 內 server；截圖在 `dist/test-results/`。測試只連本機。
 
 本次未附資料庫截圖，原因：本專案沒有資料庫，server 狀態在記憶體，戰績在瀏覽器 localStorage。
 
@@ -87,12 +102,12 @@ E2E 截圖在 `dist/test-results/`，每次執行會重新產生。測試只連�
 
 ## 未驗
 
-- 正式環境的線上對戰：前後端都是 404。
+- 正式環境的線上對戰：前後端都是 404，本次不部署。
 - Game Hub 的實際行為：只讀碼，沒有執行。
-- 手機版面、音效、斷線重連。
-- 各規格「讀碼得出、未實測」列出的問題。
+- 音效。
 
 ## 待決
 
-1. 線上對戰要用 Game Hub 還是 repo 內 server。
-2. 是否修好 HEAD 並重新部署。合併到 `master` 會觸發部署。
+1. 正式後端位址：未設 `VITE_WS_URL` 時前端仍連 Game Hub（`src/hooks/useWebSocket.ts:10-13`）。要部署 repo 內 server 時，需決定主機並設定 `VITE_WS_URL`。
+2. 是否合併並重新部署。合併到 `master` 會觸發 GitHub Pages 部署。
+3. react-router-dom 是否升到 7.x 以消除 audit 弱點。

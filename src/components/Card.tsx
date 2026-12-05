@@ -33,7 +33,6 @@ function CardComponent({
 
     // Play flip sound when flipping (only on state change from false to true)
     if (card.isFlipped && !prevFlippedRef.current && !card.isMatched) {
-      console.log('[Card] Playing flip sound for card:', card.id);
       soundManager.playFlip();
     }
     

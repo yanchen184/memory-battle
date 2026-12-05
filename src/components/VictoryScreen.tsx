@@ -74,27 +74,10 @@ function VictoryScreenComponent({
     });
   }, []);
 
-  // Save game to history (only once)
+  const { record } = victoryData;
   useEffect(() => {
-    // Save game record
-    if (victoryData.gameMode && victoryData.gridSize && victoryData.duration) {
-      gameHistory.saveGame({
-        mode: victoryData.gameMode,
-        gridSize: victoryData.gridSize,
-        player1: {
-          name: victoryData.winner.name,
-          score: victoryData.finalScores[0],
-        },
-        player2: {
-          name: victoryData.loser.name,
-          score: victoryData.finalScores[1],
-        },
-        winner: victoryData.isDraw ? 'draw' : 'player1',
-        duration: victoryData.duration,
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Only run once
+    if (record) gameHistory.saveGame(record);
+  }, [record]);
 
   // Entrance animation
   useEffect(() => {

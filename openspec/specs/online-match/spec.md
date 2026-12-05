@@ -2,19 +2,30 @@
 
 ## Purpose
 
-兩人透過 WebSocket 對戰的規則，對象是 repo 內的 `server/`。正式前端指向的 Game Hub 是另一套實作，差異見 `openspec/baseline-report.md`。程式基準為 `2451479`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
+兩人透過 WebSocket 對戰的規則，對象是 repo 內的 `server/`。本檔描述分支 `yanchen184/openspec-memory-battle-baseline` 修正後的行為。
 
 ## Requirements
 
 ### Requirement: 自動配對
-伺服器 SHALL 把選擇相同棋盤的兩人配到同一房並開局。
+伺服器 SHALL 把選擇相同棋盤的兩人配到同一房並開局；同一連線不會與自己配對。
 
 #### Scenario: 兩人加入（SRV-1）
 - **WHEN** 兩個連線以相同棋盤加入
 - **THEN** 兩人在同一房，並收到開局訊息
 
+#### Scenario: 重複加入（SRV-8）
+- **WHEN** 同一連線送出兩次加入
+- **THEN** 不會開局
+
+### Requirement: 房號加入
+伺服器 SHALL 讓玩家以房號加入私人房，房號不存在或已滿時回錯誤。
+
+#### Scenario: 以房號加入（SRV-7、UI-4）
+- **WHEN** 第二位玩家輸入建房者的房號
+- **THEN** 兩人進入同一局；房號錯誤或已滿時收到 ERROR
+
 ### Requirement: 隱藏牌面
-伺服器 SHALL 不在開局訊息送出未翻開的牌面。
+伺服器 SHALL 不送出未翻開的牌面。
 
 #### Scenario: 開局訊息（SRV-2）
 - **WHEN** 遊戲開始
@@ -32,47 +43,45 @@
 
 #### Scenario: 打完一局（SRV-4）
 - **WHEN** 兩人輪流翻牌直到 8 對配完
-- **THEN** 過程中成功續翻、失敗換人，最後收到終局訊息
+- **THEN** 過程中成功續翻、失敗換人，最後收到終局訊息與結束時間
 
 #### Scenario: 逾時（SRV-5）
 - **WHEN** 玩家 30 秒未翻牌
 - **THEN** 換另一位玩家
 
-### Requirement: 對手離線
-伺服器 SHALL 通知留在房內的玩家。
+#### Scenario: 比對期間（SRV-12）
+- **WHEN** 第二張牌翻開
+- **THEN** 計時暫停，比對結束前不會逾時
+
+### Requirement: 斷線與重連
+伺服器 SHALL 在玩家斷線時保留座位一段寬限期（預設 30 秒），期間可用 reconnectToken 回到原座位。
 
 #### Scenario: 一人斷線（SRV-6）
 - **WHEN** 其中一人斷線
-- **THEN** 另一人收到對手離線通知
+- **THEN** 另一人收到對手離線通知；寬限期過後才離房
+
+#### Scenario: 重新連線（SRV-10、UI-4）
+- **WHEN** 斷線玩家在寬限期內重新連線或重新整理頁面
+- **THEN** 回到原座位，牌局與分數不變，對手的離線提示消失
+
+#### Scenario: 無效 token（SRV-11）
+- **WHEN** 以未知或已失效的 reconnectToken 重連
+- **THEN** 收到 RECONNECT_FAILED
 
 ### Requirement: 對局流程與再玩
-已部署版 `ec62b21` 搭配 repo 內 server SHALL 可玩到結算；任一人按再玩就開新局，不需對手同意。
+HEAD 正式建置搭配 repo 內 server SHALL 可玩到結算並存戰績；任一人按再玩就開新局，不需對手同意。
 
 #### Scenario: 玩完並再玩（UI-4）
 - **WHEN** 兩人玩到結算，其中一人按「再玩一次」
-- **THEN** 兩人都進入新局
-
-### Requirement: 缺口：無法用房號加入
-目前前端把房號當棋盤大小送出，伺服器 SHALL 不回應。
-
-#### Scenario: 輸入房號（SRV-7）
-- **WHEN** 加入訊息的棋盤大小是房號
-- **THEN** 沒有加入結果，也沒有錯誤訊息
-
-### Requirement: 缺口：可與自己配對
-目前同一連線重複加入時，伺服器 SHALL 把它當成兩位玩家。
-
-#### Scenario: 重複加入（SRV-8）
-- **WHEN** 同一連線送出兩次加入
-- **THEN** 伺服器用同一連線開局
+- **THEN** 兩邊各存一筆 `online` 戰績，並一起進入新局
 
 ## Evidence and limits
 
 | 條件 | 測試 | 狀態 |
 |---|---|---|
-| SRV-1～SRV-6 | `tests/unit/server.test.ts` | 通過 |
-| SRV-7、SRV-8 | 同上 | 缺口已重現 |
-| UI-4 | `tests/e2e/game.spec.ts` | 通過（已部署版） |
+| SRV-1～SRV-12 | `tests/unit/server.test.ts` | 通過 |
+| ONL-1～ONL-5 | `tests/unit/online.test.ts` | 通過 |
+| UI-4、UI-5 | `tests/e2e/game.spec.ts` | 通過（HEAD 正式建置 + 本機 server） |
 
-- 讀碼得出、未實測：判定前逾時或離線可能讓伺服器讀到不存在的牌；2 秒延遲開局沒有取消機制；前端在配對失敗 500ms 後蓋牌，可能蓋掉下一位剛翻的牌。
-- 未測：Game Hub、正式環境、斷線重連。
+- 伺服器狀態只存在記憶體，重啟後房間與重連資格消失；沒有資料庫。
+- 未測：Game Hub、正式環境。

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-把對局結果存在瀏覽器 localStorage 供日後查看。程式基準為 `2451479`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
+把對局結果存在瀏覽器 localStorage 供日後查看。本檔描述分支 `yanchen184/openspec-memory-battle-baseline` 修正後的行為。
 
 ## Requirements
 
@@ -13,24 +13,49 @@
 - **WHEN** 已有 50 場又存入一場
 - **THEN** 只留下最近 50 場
 
-### Requirement: 缺口：對局結束不存戰績
-目前三種模式的結算資料缺少模式、棋盤與時間，系統 SHALL 不保存任何戰績。
+### Requirement: 結算時存一筆戰績
+三種模式玩到結算時，系統 SHALL 存一筆含模式、棋盤、雙方分數、開始與結束時間的戰績；同一局只存一次。
 
-#### Scenario: 結算後沒有紀錄（HIS-2、UI-2、UI-3、UI-4）
-- **WHEN** 任一模式玩到結算
-- **THEN** localStorage 沒有新增戰績
+#### Scenario: 結算後存檔（HIS-2、UI-2、UI-3、UI-4）
+- **WHEN** 本地、AI 或線上模式玩到結算
+- **THEN** localStorage 新增一筆對應模式的戰績；線上對局兩邊各存一筆
 
-### Requirement: 缺口：玩家 2 獲勝時記錯人
-目前補齊缺少的欄位後，系統 SHALL 仍把勝者記成玩家 1。
+#### Scenario: 重複渲染（HIS-4）
+- **WHEN** 結算畫面重新掛載或在 StrictMode 下渲染兩次
+- **THEN** 仍只有一筆
+
+### Requirement: 勝負依座位記錄
+系統 SHALL 依座位記錄分數與勝者。
 
 #### Scenario: 玩家 2 獲勝（HIS-3）
-- **WHEN** 結算資料欄位齊全且玩家 2 獲勝
-- **THEN** 戰績記成 player1 獲勝，分數也對錯人
+- **WHEN** 玩家 2 分數較高
+- **THEN** 戰績記成 player2 勝，分數依座位，時長由開始與結束時間算出
+
+#### Scenario: 平手（HIS-5）
+- **WHEN** 雙方同分
+- **THEN** 戰績記成 draw
+
+#### Scenario: 線上座位（ONL-4、ONL-5）
+- **WHEN** 線上對局結束
+- **THEN** 以本機玩家的座位判斷勝負；未結束或缺時間時不產生戰績
+
+### Requirement: 選單顯示戰績
+選單 SHALL 顯示最近 5 場與總勝敗統計，沒有戰績時顯示空狀態。
+
+#### Scenario: 有戰績（HIS-6、UI-2）
+- **WHEN** 已有戰績時回到選單
+- **THEN** 戰績區列出對局、模式與勝者
+
+#### Scenario: 沒有戰績（HIS-7、UI-1）
+- **WHEN** 第一次開啟
+- **THEN** 顯示「還沒有戰績」
 
 ## Evidence and limits
 
 | 條件 | 測試 | 狀態 |
 |---|---|---|
-| HIS-1 | `tests/unit/history.test.tsx` | 通過 |
-| HIS-2、HIS-3 | 同上 | 缺口已重現 |
-| UI-2～UI-4 | `tests/e2e/game.spec.ts` | 缺口已重現（已部署版） |
+| HIS-1～HIS-7 | `tests/unit/history.test.tsx` | 通過 |
+| ONL-4、ONL-5 | `tests/unit/online.test.ts` | 通過 |
+| UI-1～UI-4 | `tests/e2e/game.spec.ts` | 通過（HEAD 正式建置） |
+
+- 戰績只存在該瀏覽器的 localStorage，沒有資料庫，也不跨裝置同步。

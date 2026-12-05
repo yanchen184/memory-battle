@@ -12,8 +12,10 @@ class SoundManager {
   constructor() {
     if (typeof window !== 'undefined') {
       try {
-        this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-      } catch (e) {
+        const AudioContextClass = window.AudioContext
+          ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        this.audioContext = AudioContextClass ? new AudioContextClass() : null;
+      } catch {
         console.warn('Web Audio API not supported');
       }
     }

@@ -167,7 +167,7 @@ function PlayerInfoComponent({
       {/* Turn indicator text */}
       {isCurrentTurn && (
         <div
-          className={`absolute -bottom-6 ${isPlayer1 ? 'left-4' : 'right-4'} text-xs font-bold uppercase`}
+          className={`absolute top-full mt-[12px] whitespace-nowrap ${isPlayer1 ? 'left-4' : 'right-4'} text-xs font-bold uppercase`}
           style={{ 
             color: 'var(--text-primary)',
             animation: 'pixel-flash 1s steps(2) infinite',

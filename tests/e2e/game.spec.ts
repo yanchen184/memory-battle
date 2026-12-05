@@ -1,10 +1,12 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
 
-const HEAD = 'http://localhost:5291/memory-battle/'
-const DEPLOYED = 'http://localhost:5292/memory-battle/'
+const APP = 'http://localhost:5292/memory-battle/'
+const SHOTS = 'dist/test-results'
 
 const faces = (page: Page) => page.locator('.card-front').allInnerTexts()
 const again = (page: Page) => page.getByRole('button', { name: '再玩一次' })
+const history = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('memory_battle_history') ?? '[]') as { mode: string }[])
 
 // 記住翻開過的牌，輪到自己就翻牌，直到出現結算畫面。
 async function playToEnd(pages: Page[]): Promise<void> {
@@ -34,67 +36,127 @@ async function playToEnd(pages: Page[]): Promise<void> {
 async function shootResult(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('heading', { name: /勝利！|平手！/ })).toBeVisible()
   await page.waitForTimeout(2000)
-  await page.screenshot({ path: `dist/test-results/${name}.png` })
+  await page.screenshot({ path: `${SHOTS}/${name}.png` })
 }
 
-const history = (page: Page) => page.evaluate(() => localStorage.getItem('memory_battle_history'))
-
-test('UI-1 缺口：目前的 HEAD 畫面打不開', async ({ page }) => {
-  const failed = page.waitForResponse((r) => r.url().includes('useWebSocket.ts') && r.status() === 500)
-  await page.goto(HEAD)
-  await failed
-  await expect(page.getByText('本地雙人對戰')).toHaveCount(0)
-  await expect(page.locator('#root')).toBeEmpty()
-})
-
-test('UI-2 已部署版：本地雙人可玩到結算並再玩一局，戰績沒有存檔', async ({ page }) => {
-  await page.goto(DEPLOYED)
-  await page.getByRole('button', { name: '本地雙人對戰' }).click()
+async function startLocal(page: Page, mode: '本地雙人對戰' | '挑戰完美 AI'): Promise<void> {
+  await page.goto(APP)
+  await page.getByRole('button', { name: mode }).click()
   await page.locator('#player1').fill('甲')
-  await page.locator('#player2').fill('乙')
+  if (mode === '本地雙人對戰') await page.locator('#player2').fill('乙')
   await page.getByRole('button', { name: '開始遊戲' }).click()
   await expect(page.locator('[data-card-id]')).toHaveCount(16)
+}
+
+async function openRoom(browser: Browser, options: BrowserContextOptions = {}): Promise<[Page, Page]> {
+  const [host, guest] = await Promise.all([0, 1].map(async () => (await browser.newContext(options)).newPage()))
+  await host.goto(APP)
+  await host.getByRole('button', { name: '線上對戰' }).click()
+  await host.getByRole('button', { name: '創建房間' }).click()
+  await host.getByPlaceholder('輸入名字...').fill('甲')
+  await host.getByRole('button', { name: '創建房間' }).click()
+  const code = (await host.getByTestId('room-code').innerText()).trim()
+  expect(code).toMatch(/^[A-Z0-9]{8}$/)
+  await host.screenshot({ path: `${SHOTS}/${options.isMobile ? 'mobile-' : ''}online-waiting.png` })
+
+  await guest.goto(APP)
+  await guest.getByRole('button', { name: '線上對戰' }).click()
+  await guest.getByRole('button', { name: '加入房間' }).click()
+  await guest.getByPlaceholder('輸入名字...').fill('乙')
+  await guest.getByLabel('房間代碼').fill(code)
+  await guest.getByRole('button', { name: '加入房間' }).click()
+  for (const page of [host, guest]) await expect(page.locator('[data-card-id]')).toHaveCount(16)
+  return [host, guest]
+}
+
+test('UI-1 HEAD 首頁打得開，三種模式與戰績區都在', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto(APP)
+  for (const name of ['本地雙人對戰', '挑戰完美 AI', '線上對戰']) {
+    await expect(page.getByRole('button', { name })).toBeVisible()
+  }
+  await expect(page.getByTestId('history-panel')).toContainText('還沒有戰績')
+  await page.screenshot({ path: `${SHOTS}/home.png` })
+  expect(errors).toEqual([])
+})
+
+test('UI-2 本地雙人玩到結算存一筆戰績，再玩一局後回選單看得到', async ({ page }) => {
+  await startLocal(page, '本地雙人對戰')
   await playToEnd([page])
   await shootResult(page, 'local-end')
-  expect(await history(page)).toBeNull()
+  expect((await history(page)).map((r) => r.mode)).toEqual(['local'])
   await again(page).click()
-  await page.getByRole('button', { name: '開始遊戲' }).click()
   await expect(page.locator('[data-card-id]')).toHaveCount(16)
   await expect.poll(async () => (await faces(page)).join('').trim()).toBe('')
-  await page.waitForTimeout(1500)
-  await page.screenshot({ path: 'dist/test-results/local-again.png' })
+  await page.getByRole('button', { name: '返回選單' }).click()
+  await expect(page.getByTestId('history-row')).toHaveCount(1)
+  await expect(page.getByTestId('history-row')).toContainText('本地')
+  await page.screenshot({ path: `${SHOTS}/home-history.png` })
 })
 
-test('UI-3 已部署版：與 AI 對戰可玩到結算', async ({ page }) => {
-  await page.goto(DEPLOYED)
-  await page.getByRole('button', { name: '挑戰完美 AI' }).click()
-  await page.locator('#player1').fill('甲')
-  await page.getByRole('button', { name: '開始遊戲' }).click()
-  await expect(page.locator('[data-card-id]')).toHaveCount(16)
+test('UI-3 與 AI 對戰玩到結算，戰績記為 AI 模式', async ({ page }) => {
+  await startLocal(page, '挑戰完美 AI')
   await playToEnd([page])
   await shootResult(page, 'ai-end')
-  expect(await history(page)).toBeNull()
+  expect((await history(page)).map((r) => r.mode)).toEqual(['ai'])
+  await page.getByRole('button', { name: '🏠 返回選單' }).click()
+  await expect(page.getByTestId('history-row').first()).toContainText('AI')
 })
 
-test('UI-4 已部署版搭配 repo 內 server：兩人線上對戰可玩到結算，一人按再玩就開新局', async ({ browser }) => {
-  const pages = await Promise.all([0, 1].map(async () => (await browser.newContext()).newPage()))
-  for (const [i, page] of pages.entries()) {
-    await page.goto(DEPLOYED)
-    await page.getByRole('button', { name: '線上對戰' }).click()
-    await page.getByRole('button', { name: '創建房間' }).click()
-    await page.getByPlaceholder('輸入名字...').fill(['甲', '乙'][i])
-    await page.getByRole('button', { name: '創建房間' }).click()
+test('UI-4 線上以房號加入，中途重新整理會回到原座位，打完雙方各存一筆戰績', async ({ browser }) => {
+  const [host, guest] = await openRoom(browser)
+  await host.screenshot({ path: `${SHOTS}/online-start.png` })
+
+  await guest.reload()
+  await expect(host.getByTestId('opponent-offline')).toBeVisible()
+  await host.screenshot({ path: `${SHOTS}/online-opponent-offline.png` })
+  await expect(guest.locator('[data-card-id]')).toHaveCount(16)
+  await expect(guest.getByText('房間：')).toBeVisible()
+  await expect(host.getByTestId('opponent-offline')).toBeHidden()
+
+  await playToEnd([host, guest])
+  await shootResult(host, 'online-end')
+  for (const page of [host, guest]) {
+    await expect.poll(async () => (await history(page)).map((r) => r.mode)).toEqual(['online'])
   }
-  await expect(pages[0].locator('[data-card-id]')).toHaveCount(16)
-  await pages[0].screenshot({ path: 'dist/test-results/online-start.png' })
-  await playToEnd(pages)
-  await shootResult(pages[0], 'online-end')
-  expect(await history(pages[0])).toBeNull()
-  await again(pages[0]).click()
-  for (const page of pages) {
+  await again(host).click()
+  for (const page of [host, guest]) {
     await expect(again(page)).toBeHidden()
     await expect.poll(async () => (await faces(page)).join('').trim()).toBe('')
   }
-  await pages[0].waitForTimeout(1500)
-  await pages[0].screenshot({ path: 'dist/test-results/online-again.png' })
+})
+
+const MOBILE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+
+test.describe('手機版 390×844', () => {
+  test.use(MOBILE)
+
+  const noHorizontalScroll = (page: Page) =>
+    expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  test('UI-5 首頁、本地棋盤、結算與線上對局都不會橫向捲動', async ({ page, browser }) => {
+    await page.goto(APP)
+    await noHorizontalScroll(page)
+    await page.screenshot({ path: `${SHOTS}/mobile-home.png`, fullPage: true })
+
+    await startLocal(page, '本地雙人對戰')
+    await noHorizontalScroll(page)
+    await page.screenshot({ path: `${SHOTS}/mobile-local.png`, fullPage: true })
+    await playToEnd([page])
+    await shootResult(page, 'mobile-local-end')
+
+    const [host] = await openRoom(browser, MOBILE)
+    await noHorizontalScroll(host)
+    const footer = host.locator('footer')
+    const [card, label, info] = await Promise.all([
+      footer.locator('.player-info').boundingBox(),
+      footer.getByText('▶ 你的回合').boundingBox(),
+      footer.getByText(/^房間：/).boundingBox(),
+    ])
+    // 回合標籤要落在玩家卡 6px 陰影之外，也不能壓到房號列
+    expect(label!.y).toBeGreaterThan(card!.y + card!.height + 6)
+    expect(info!.y).toBeGreaterThanOrEqual(label!.y + label!.height)
+    await host.screenshot({ path: `${SHOTS}/mobile-online.png`, fullPage: true })
+  })
 })

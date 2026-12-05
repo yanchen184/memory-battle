@@ -2,7 +2,7 @@
 
 ## Purpose
 
-前端與 repo 內 server 能否建置、啟動與部署。程式基準為 `2451479`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
+前端與 repo 內 server 能否建置、啟動與部署。本檔描述分支 `yanchen184/openspec-memory-battle-baseline` 修正後的行為。
 
 ## Requirements
 
@@ -13,29 +13,39 @@
 - **WHEN** 只開 PR、沒有合併
 - **THEN** 不觸發部署
 
-### Requirement: 缺口：目前的程式打不開
-目前的 HEAD SHALL 建置失敗，開發模式也只有空白頁。
-
-#### Scenario: 開啟首頁（UI-1）
-- **WHEN** 以開發模式開啟 HEAD 的首頁
-- **THEN** `useWebSocket.ts` 回 500，畫面空白
+### Requirement: HEAD 可建置並打開
+HEAD SHALL 通過型別檢查與正式建置，建置結果可直接開啟首頁。
 
 #### Scenario: 正式建置（指令檢查）
 - **WHEN** 執行 `npm run build`
-- **THEN** 出現 4 個 TypeScript 錯誤並失敗
+- **THEN** 建置成功
 
-### Requirement: 缺口：部分 port 無法啟動 server
-目前健康檢查使用遊戲 port 加 1，且環境變數 PORT 是字串，server SHALL 以字串相接得到錯誤的 port。
+#### Scenario: 開啟首頁（UI-1）
+- **WHEN** 開啟 HEAD 正式建置的首頁
+- **THEN** 顯示三個模式按鈕與戰績區，沒有頁面錯誤
+
+### Requirement: server 依 PORT 啟動
+server SHALL 以數值處理環境變數 PORT，健康檢查使用 PORT 加 1。
 
 #### Scenario: PORT 為 7080（SRV-9）
 - **WHEN** 以環境變數 PORT=7080 啟動 server
-- **THEN** 出現 `ERR_SOCKET_BAD_PORT` 並結束
+- **THEN** 遊戲 port 為 7080，健康檢查在 7081
+
+### Requirement: 線上模式使用 repo 內 server
+線上模式 SHALL 以 repo 內 `server/` 為後端；前端連線位址由建置時的 `VITE_WS_URL` 決定。
+
+#### Scenario: 測試連線（UI-4）
+- **WHEN** 以 `VITE_WS_URL=ws://localhost:3102` 建置並連到本機 server
+- **THEN** 線上對戰可玩到結算
 
 ## Evidence and limits
 
 | 條件 | 證據 | 狀態 |
 |---|---|---|
-| UI-1 | `tests/e2e/game.spec.ts` | 缺口已重現 |
-| 正式建置 | `npm run build` | 缺口已重現 |
-| SRV-9 | `tests/unit/server.test.ts` | 缺口已重現 |
+| 正式建置 | `npm run build` | 通過 |
+| UI-1、UI-4 | `tests/e2e/game.spec.ts` | 通過 |
+| SRV-9 | `tests/unit/server.test.ts` | 通過 |
 | 部署條件 | `.github/workflows/deploy.yml` | 只讀設定，未觸發 |
+
+- 選用 repo 內 server 的依據見 `openspec/baseline-report.md`。
+- 未設 `VITE_WS_URL` 的正式建置仍連到 Game Hub（`src/hooks/useWebSocket.ts:10-13`）；正式後端位址與部署待決，本分支未變更。

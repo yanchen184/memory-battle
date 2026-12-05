@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HistoryPanel } from '../../src/components/HistoryPanel'
 import { VictoryScreen } from '../../src/components/VictoryScreen'
-import { gameHistory } from '../../src/utils/gameHistory'
+import { buildGameRecord, gameHistory } from '../../src/utils/gameHistory'
+import { toVictoryData } from '../../src/utils/victory'
 import type { Player, VictoryData } from '../../src/types'
 
 vi.mock('../../src/utils/sound', () => ({ soundManager: { playVictory: vi.fn() } }))
@@ -10,11 +13,20 @@ vi.mock('../../src/utils/sound', () => ({ soundManager: { playVictory: vi.fn() }
 const player = (name: string, score: number): Player => ({
   id: name, name, score, avatar: '', isReady: true, isConnected: true, collectedCards: [],
 })
-const secondPlayerWins: VictoryData = {
-  winner: player('乙', 5), loser: player('甲', 3), finalScores: [3, 5], isDraw: false,
-}
+const record = buildGameRecord({
+  gameId: 'local-1000',
+  mode: 'local',
+  gridSize: '4x4',
+  seats: [{ name: '甲', score: 3 }, { name: '乙', score: 5 }],
+  startedAt: 1_000,
+  endedAt: 61_000,
+})
 const show = (victoryData: VictoryData) =>
-  render(<VictoryScreen victoryData={victoryData} onPlayAgain={vi.fn()} onExit={vi.fn()} />)
+  render(
+    <StrictMode>
+      <VictoryScreen victoryData={victoryData} onPlayAgain={vi.fn()} onExit={vi.fn()} />
+    </StrictMode>,
+  )
 
 beforeEach(() => localStorage.clear())
 afterEach(cleanup)
@@ -32,15 +44,45 @@ describe('戰績', () => {
     expect([saved[0].duration, saved[49].duration]).toEqual([51, 2])
   })
 
-  it('HIS-2 缺口：App 傳入的結算資料沒有模式、棋盤與時間，不會存檔', () => {
-    show(secondPlayerWins)
+  it('HIS-2 結算畫面有紀錄才存檔', () => {
+    show(toVictoryData(player('甲', 3), player('乙', 5)))
     expect(gameHistory.getHistory()).toEqual([])
+    cleanup()
+    show(toVictoryData(player('甲', 3), player('乙', 5), record))
+    expect(gameHistory.getHistory()).toHaveLength(1)
   })
 
-  it('HIS-3 缺口：補齊欄位後，玩家 2 獲勝仍記成 player1 勝且分數對錯人', () => {
-    show({ ...secondPlayerWins, gameMode: 'local', gridSize: '4x4', duration: 60 })
+  it('HIS-3 玩家 2 獲勝時記成 player2 勝，分數依座位', () => {
+    show(toVictoryData(player('甲', 3), player('乙', 5), record))
     expect(gameHistory.getHistory()[0]).toMatchObject({
-      winner: 'player1', player1: { name: '乙', score: 3 }, player2: { name: '甲', score: 5 },
+      gameId: 'local-1000', mode: 'local', gridSize: '4x4', duration: 60,
+      winner: 'player2', player1: { name: '甲', score: 3 }, player2: { name: '乙', score: 5 },
     })
+  })
+
+  it('HIS-4 同一局重複渲染或重新掛載只存一筆', () => {
+    show(toVictoryData(player('甲', 3), player('乙', 5), record))
+    cleanup()
+    show(toVictoryData(player('甲', 3), player('乙', 5), record))
+    expect(gameHistory.getHistory()).toHaveLength(1)
+  })
+
+  it('HIS-5 平手記成 draw', () => {
+    const draw = buildGameRecord({ gameId: 'ai-1', mode: 'ai', gridSize: '4x6', startedAt: 0, endedAt: 0,
+      seats: [{ name: '甲', score: 6 }, { name: 'AI 🤖', score: 6 }] })
+    expect(draw).toMatchObject({ winner: 'draw', duration: 0 })
+  })
+
+  it('HIS-6 選單的戰績區顯示統計與最近對局', () => {
+    gameHistory.saveGame(record)
+    render(<HistoryPanel />)
+    expect(screen.getByText(/共 1 場/)).toBeTruthy()
+    expect(screen.getAllByTestId('history-row')).toHaveLength(1)
+    expect(screen.getByText('乙 勝')).toBeTruthy()
+  })
+
+  it('HIS-7 沒有戰績時顯示空狀態', () => {
+    render(<HistoryPanel />)
+    expect(screen.getByText(/還沒有戰績/)).toBeTruthy()
   })
 })

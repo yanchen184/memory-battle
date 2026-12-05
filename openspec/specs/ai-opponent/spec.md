@@ -2,7 +2,7 @@
 
 ## Purpose
 
-單人與 AI 對戰時，AI 如何選牌。翻牌規則見 local-match。程式基準為 `2451479`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
+單人與 AI 對戰時，AI 如何選牌。翻牌規則見 local-match。本檔描述分支 `yanchen184/openspec-memory-battle-baseline` 修正後的行為。
 
 ## Requirements
 
@@ -29,17 +29,17 @@ AI SHALL 只依看過的牌選牌。
 - **THEN** 兩者選同一張牌，只有思考時間不同
 
 ### Requirement: 對局流程
-已部署版 `ec62b21` SHALL 可與 AI 玩到結算。
+HEAD 的正式建置 SHALL 可與 AI 玩到結算，並把戰績記為 AI 模式。
 
 #### Scenario: 玩到結算（UI-3）
 - **WHEN** 玩家與 AI 配完全部的牌
-- **THEN** 顯示勝利或平手畫面
+- **THEN** 顯示勝利或平手畫面，戰績新增一筆 `ai` 紀錄
 
 ## Evidence and limits
 
 | 條件 | 測試 | 狀態 |
 |---|---|---|
 | AI-1～AI-4 | `tests/unit/ai.test.ts` | 通過 |
-| UI-3 | `tests/e2e/game.spec.ts` | 通過（已部署版） |
+| UI-3 | `tests/e2e/game.spec.ts` | 通過（HEAD 正式建置） |
 
-- 讀碼得出、未實測：AI 回合會忽略玩家點擊（`src/App.tsx:107`）；取消計時器時不會取消進行中的 AI 思考，可能以過期盤面多翻一張牌。
+- AI 回合忽略玩家點擊（`src/screens/LocalMatch.tsx:55`）；AI 思考途中回合結束或離開時，結果會被丟棄（`src/screens/LocalMatch.tsx:76-79`），未另寫測試。

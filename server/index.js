@@ -1,16 +1,29 @@
 /**
  * Memory Battle WebSocket Server
- * @version 1.0.0
+ * @version 1.1.0
  *
  * WebSocket 即時對戰伺服器
- * 支援房間配對、遊戲狀態同步、回合管理
+ * 支援隨機配對、房號加入、斷線重連、遊戲狀態同步、回合管理
  */
 
+import http from 'http';
 import { WebSocketServer } from 'ws';
 import { v4 as uuidv4 } from 'uuid';
 
-const PORT = process.env.PORT || 3001;
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
+
+function readPositiveInt(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`${name} must be a positive integer, got "${raw}"`);
+  }
+  return value;
+}
+
+const PORT = readPositiveInt('PORT', 3001);
+const RECONNECT_GRACE_MS = readPositiveInt('RECONNECT_GRACE_MS', 30_000);
 
 // ============================================
 // Game Constants
@@ -44,6 +57,9 @@ const GRID_CONFIGS = {
 };
 
 const TURN_TIME_LIMIT = 30; // seconds
+const MATCH_CHECK_DELAY_MS = 800;
+const GAME_START_DELAY_MS = 2000;
+const MAX_NAME_LENGTH = 12;
 
 // ============================================
 // State Management
@@ -52,11 +68,11 @@ const TURN_TIME_LIMIT = 30; // seconds
 /** @type {Map<string, Room>} */
 const rooms = new Map();
 
-/** @type {Map<WebSocket, string>} */
-const clientRooms = new Map();
+/** @type {Map<WebSocket, { player: Player, roomId: string }>} */
+const sessionsBySocket = new Map();
 
-/** @type {Map<WebSocket, Player>} */
-const clientPlayers = new Map();
+/** @type {Map<string, { player: Player, roomId: string }>} */
+const sessionsByToken = new Map();
 
 // ============================================
 // Data Types
@@ -69,6 +85,7 @@ const clientPlayers = new Map();
  * @property {string} symbol - Emoji symbol
  * @property {boolean} isFlipped - Is card face up
  * @property {boolean} isMatched - Has been matched
+ * @property {number|null} matchedBy - Index of the player who matched it
  */
 
 /**
@@ -77,21 +94,26 @@ const clientPlayers = new Map();
  * @property {string} name - Display name
  * @property {string} avatar - Avatar emoji
  * @property {number} score - Current score
- * @property {WebSocket} ws - WebSocket connection
+ * @property {WebSocket|null} ws - WebSocket connection, null while disconnected
  * @property {boolean} isReady - Ready to start
+ * @property {string} reconnectToken - Secret used to resume this seat
+ * @property {ReturnType<typeof setTimeout>|null} disconnectTimer - Grace period timer
  */
 
 /**
  * @typedef {Object} Room
  * @property {string} id - Room unique ID
  * @property {string} gridSize - Grid configuration key
+ * @property {boolean} isPrivate - Only joinable by room code
  * @property {Player[]} players - Players in room
  * @property {Card[]} cards - Game cards
  * @property {number} currentPlayerIndex - Current turn
  * @property {number[]} flippedIndices - Currently flipped card indices
  * @property {number} matchedPairs - Pairs matched so far
  * @property {'waiting'|'playing'|'finished'} status - Room status
- * @property {number} turnTimer - Turn countdown timer ID
+ * @property {ReturnType<typeof setInterval>|null} turnTimer - Turn countdown timer
+ * @property {ReturnType<typeof setTimeout>|null} matchTimer - Pending match check
+ * @property {ReturnType<typeof setTimeout>|null} startTimer - Pending game start
  * @property {number} turnTimeLeft - Seconds left in turn
  */
 
@@ -109,65 +131,51 @@ function shuffleArray(array) {
 }
 
 function generateCards(gridSize) {
-  const config = GRID_CONFIGS[gridSize];
-  if (!config) throw new Error(`Invalid grid size: ${gridSize}`);
-
-  const numPairs = config.totalPairs;
-  const selectedSymbols = shuffleArray(CARD_SYMBOLS).slice(0, numPairs);
-
-  const cards = [];
-  selectedSymbols.forEach((symbol, index) => {
-    // Create pair of cards
-    cards.push({
-      id: index * 2,
+  const selectedSymbols = shuffleArray(CARD_SYMBOLS).slice(0, GRID_CONFIGS[gridSize].totalPairs);
+  const cards = selectedSymbols.flatMap((symbol, index) =>
+    [0, 1].map((copy) => ({
+      id: index * 2 + copy,
       symbolId: symbol.id,
       symbol: symbol.symbol,
       isFlipped: false,
       isMatched: false,
-    });
-    cards.push({
-      id: index * 2 + 1,
-      symbolId: symbol.id,
-      symbol: symbol.symbol,
-      isFlipped: false,
-      isMatched: false,
-    });
-  });
-
+      matchedBy: null,
+    }))
+  );
   return shuffleArray(cards);
 }
 
-function broadcast(room, message, excludeWs = null) {
-  const data = JSON.stringify(message);
-  room.players.forEach(player => {
-    if (player.ws !== excludeWs && player.ws.readyState === 1) {
-      player.ws.send(data);
-    }
-  });
+function send(ws, message) {
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify(message));
+  }
 }
 
-function sendToPlayer(player, message) {
-  if (player.ws.readyState === 1) {
-    player.ws.send(JSON.stringify(message));
-  }
+function broadcast(room, message) {
+  room.players.forEach((player) => send(player.ws, message));
+}
+
+function sendError(ws, code, message) {
+  send(ws, { type: 'ERROR', code, message });
 }
 
 function getPublicRoomState(room) {
   return {
     id: room.id,
     gridSize: room.gridSize,
-    players: room.players.map(p => ({
+    players: room.players.map((p) => ({
       id: p.id,
       name: p.name,
       avatar: p.avatar,
       score: p.score,
       isReady: p.isReady,
+      isConnected: p.ws !== null,
     })),
-    cards: room.cards.map(c => ({
+    cards: room.cards.map((c) => ({
       id: c.id,
       isFlipped: c.isFlipped,
       isMatched: c.isMatched,
-      // Only reveal symbol if flipped or matched
+      matchedBy: c.matchedBy,
       symbol: (c.isFlipped || c.isMatched) ? c.symbol : null,
       symbolId: (c.isFlipped || c.isMatched) ? c.symbolId : null,
     })),
@@ -176,18 +184,41 @@ function getPublicRoomState(room) {
     totalPairs: GRID_CONFIGS[room.gridSize].totalPairs,
     status: room.status,
     turnTimeLeft: room.turnTimeLeft,
+    startedAt: room.startedAt,
+    endedAt: room.endedAt,
   };
+}
+
+function seatMessage(type, room, player) {
+  return {
+    type,
+    playerId: player.id,
+    roomId: room.id,
+    playerIndex: room.players.indexOf(player),
+    reconnectToken: player.reconnectToken,
+    roomState: getPublicRoomState(room),
+  };
+}
+
+function clearRoomTimers(room) {
+  clearInterval(room.turnTimer);
+  clearTimeout(room.matchTimer);
+  clearTimeout(room.startTimer);
+  room.turnTimer = null;
+  room.matchTimer = null;
+  room.startTimer = null;
 }
 
 // ============================================
 // Room Management
 // ============================================
 
-function createRoom(gridSize = '4x4') {
+function createRoom(gridSize, isPrivate) {
   const roomId = uuidv4().slice(0, 8).toUpperCase();
   const room = {
     id: roomId,
     gridSize,
+    isPrivate,
     players: [],
     cards: generateCards(gridSize),
     currentPlayerIndex: 0,
@@ -195,18 +226,21 @@ function createRoom(gridSize = '4x4') {
     matchedPairs: 0,
     status: 'waiting',
     turnTimer: null,
+    matchTimer: null,
+    startTimer: null,
     turnTimeLeft: TURN_TIME_LIMIT,
+    startedAt: null,
+    endedAt: null,
   };
   rooms.set(roomId, room);
-  console.log(`[Room] Created room ${roomId} with grid ${gridSize}`);
+  console.log(`[Room] Created ${isPrivate ? 'private' : 'public'} room ${roomId} with grid ${gridSize}`);
   return room;
 }
 
 function findAvailableRoom(gridSize) {
-  for (const [, room] of rooms) {
-    if (room.gridSize === gridSize &&
-        room.status === 'waiting' &&
-        room.players.length < 2) {
+  for (const room of rooms.values()) {
+    if (!room.isPrivate && room.gridSize === gridSize &&
+        room.status === 'waiting' && room.players.length < 2) {
       return room;
     }
   }
@@ -214,67 +248,116 @@ function findAvailableRoom(gridSize) {
 }
 
 function joinRoom(room, player) {
-  if (room.players.length >= 2) {
-    return false;
-  }
-
   room.players.push(player);
-  clientRooms.set(player.ws, room.id);
-  clientPlayers.set(player.ws, player);
+  const session = { player, roomId: room.id };
+  sessionsBySocket.set(player.ws, session);
+  sessionsByToken.set(player.reconnectToken, session);
 
   console.log(`[Room] Player ${player.name} joined room ${room.id}`);
 
-  // Notify all players
   broadcast(room, {
     type: 'PLAYER_JOINED',
-    player: {
-      id: player.id,
-      name: player.name,
-      avatar: player.avatar,
-      score: 0,
-      isReady: false,
-    },
+    player: { id: player.id, name: player.name, avatar: player.avatar, score: 0, isReady: false },
     roomState: getPublicRoomState(room),
   });
+  send(player.ws, seatMessage('JOINED_ROOM', room, player));
 
-  return true;
+  if (room.players.length === 2) {
+    room.startTimer = setTimeout(() => {
+      room.startTimer = null;
+      startGame(room);
+    }, GAME_START_DELAY_MS);
+  }
+}
+
+function removePlayer(room, player) {
+  clearTimeout(player.disconnectTimer);
+  sessionsByToken.delete(player.reconnectToken);
+  if (player.ws) sessionsBySocket.delete(player.ws);
+
+  room.players = room.players.filter((p) => p !== player);
+  clearRoomTimers(room);
+  console.log(`[Room] Player ${player.name} left room ${room.id}`);
+
+  if (room.players.length === 0) {
+    rooms.delete(room.id);
+    console.log(`[Room] Deleted empty room ${room.id}`);
+    return;
+  }
+
+  room.status = 'waiting';
+  room.flippedIndices = [];
+  room.cards = generateCards(room.gridSize);
+  room.matchedPairs = 0;
+  room.currentPlayerIndex = 0;
+  room.startedAt = null;
+  room.endedAt = null;
+  room.players.forEach((p) => { p.score = 0; });
+  broadcast(room, {
+    type: 'PLAYER_LEFT',
+    playerId: player.id,
+    roomState: getPublicRoomState(room),
+  });
 }
 
 function leaveRoom(ws) {
-  const roomId = clientRooms.get(ws);
-  const player = clientPlayers.get(ws);
+  const session = sessionsBySocket.get(ws);
+  if (!session) return;
+  const room = rooms.get(session.roomId);
+  if (room) removePlayer(room, session.player);
+}
 
-  if (!roomId || !player) return;
+function handleDisconnect(ws) {
+  const session = sessionsBySocket.get(ws);
+  if (!session) return;
+  sessionsBySocket.delete(ws);
 
+  const { player, roomId } = session;
   const room = rooms.get(roomId);
-  if (!room) return;
+  if (!room || player.ws !== ws) return;
 
-  // Remove player from room
-  room.players = room.players.filter(p => p.id !== player.id);
-  clientRooms.delete(ws);
-  clientPlayers.delete(ws);
+  player.ws = null;
+  console.log(`[Room] Player ${player.name} disconnected from room ${roomId}, holding seat for ${RECONNECT_GRACE_MS}ms`);
 
-  console.log(`[Room] Player ${player.name} left room ${roomId}`);
+  broadcast(room, {
+    type: 'PLAYER_DISCONNECTED',
+    playerId: player.id,
+    graceMs: RECONNECT_GRACE_MS,
+    roomState: getPublicRoomState(room),
+  });
 
-  // Stop timer if running
-  if (room.turnTimer) {
-    clearInterval(room.turnTimer);
-    room.turnTimer = null;
+  player.disconnectTimer = setTimeout(() => {
+    player.disconnectTimer = null;
+    removePlayer(room, player);
+  }, RECONNECT_GRACE_MS);
+}
+
+function handleReconnect(ws, token) {
+  const session = typeof token === 'string' ? sessionsByToken.get(token) : undefined;
+  const room = session && rooms.get(session.roomId);
+  if (!session || !room) {
+    sendError(ws, 'RECONNECT_FAILED', 'Seat is no longer available');
+    return;
   }
 
-  if (room.players.length === 0) {
-    // Delete empty room
-    rooms.delete(roomId);
-    console.log(`[Room] Deleted empty room ${roomId}`);
-  } else {
-    // Notify remaining players
-    room.status = 'waiting';
-    broadcast(room, {
-      type: 'PLAYER_LEFT',
-      playerId: player.id,
-      roomState: getPublicRoomState(room),
-    });
+  leaveRoom(ws);
+  const { player } = session;
+  if (player.ws && player.ws !== ws) {
+    sessionsBySocket.delete(player.ws);
+    player.ws.close();
   }
+  clearTimeout(player.disconnectTimer);
+  player.disconnectTimer = null;
+  player.ws = ws;
+  sessionsBySocket.set(ws, session);
+
+  console.log(`[Room] Player ${player.name} reconnected to room ${room.id}`);
+  send(ws, seatMessage('RECONNECTED', room, player));
+  broadcast(room, {
+    type: 'PLAYER_RECONNECTED',
+    playerId: player.id,
+    roomState: getPublicRoomState(room),
+  });
 }
 
 // ============================================
@@ -284,43 +367,35 @@ function leaveRoom(ws) {
 function startGame(room) {
   if (room.players.length !== 2) return;
 
+  clearRoomTimers(room);
   room.status = 'playing';
   room.currentPlayerIndex = 0;
   room.flippedIndices = [];
   room.matchedPairs = 0;
-  room.turnTimeLeft = TURN_TIME_LIMIT;
-
-  // Reset cards
   room.cards = generateCards(room.gridSize);
-
-  // Reset scores
-  room.players.forEach(p => p.score = 0);
+  room.players.forEach((p) => { p.score = 0; });
+  room.startedAt = Date.now();
+  room.endedAt = null;
 
   console.log(`[Game] Started game in room ${room.id}`);
 
+  startTurnTimer(room);
   broadcast(room, {
     type: 'GAME_STARTED',
     roomState: getPublicRoomState(room),
   });
-
-  startTurnTimer(room);
 }
 
 function startTurnTimer(room) {
-  if (room.turnTimer) {
-    clearInterval(room.turnTimer);
-  }
-
+  clearInterval(room.turnTimer);
   room.turnTimeLeft = TURN_TIME_LIMIT;
 
   room.turnTimer = setInterval(() => {
     room.turnTimeLeft--;
 
     if (room.turnTimeLeft <= 0) {
-      // Time's up - switch turn
       handleTimeUp(room);
     } else if (room.turnTimeLeft <= 10) {
-      // Send warning
       broadcast(room, {
         type: 'TURN_TIME_UPDATE',
         timeLeft: room.turnTimeLeft,
@@ -330,60 +405,45 @@ function startTurnTimer(room) {
   }, 1000);
 }
 
+function stopTurnTimer(room) {
+  clearInterval(room.turnTimer);
+  room.turnTimer = null;
+}
+
 function handleTimeUp(room) {
   console.log(`[Game] Time's up in room ${room.id}`);
 
-  // Flip back any flipped cards
-  room.flippedIndices.forEach(idx => {
+  room.flippedIndices.forEach((idx) => {
     room.cards[idx].isFlipped = false;
   });
   room.flippedIndices = [];
-
-  // Switch turn
   room.currentPlayerIndex = (room.currentPlayerIndex + 1) % 2;
 
+  startTurnTimer(room);
   broadcast(room, {
     type: 'TURN_TIMEOUT',
     currentPlayerIndex: room.currentPlayerIndex,
     roomState: getPublicRoomState(room),
   });
-
-  startTurnTimer(room);
 }
 
 function handleFlipCard(room, player, cardIndex) {
-  // Validate it's player's turn
-  const playerIndex = room.players.findIndex(p => p.id === player.id);
+  const playerIndex = room.players.indexOf(player);
   if (playerIndex !== room.currentPlayerIndex) {
-    sendToPlayer(player, {
-      type: 'ERROR',
-      message: 'Not your turn!',
-    });
+    sendError(player.ws, 'NOT_YOUR_TURN', 'Not your turn!');
     return;
   }
 
-  // Validate card index
-  if (cardIndex < 0 || cardIndex >= room.cards.length) {
-    sendToPlayer(player, {
-      type: 'ERROR',
-      message: 'Invalid card index',
-    });
+  if (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= room.cards.length) {
+    sendError(player.ws, 'INVALID_CARD', 'Invalid card index');
     return;
   }
 
   const card = room.cards[cardIndex];
-
-  // Can't flip already flipped or matched card
-  if (card.isFlipped || card.isMatched) {
+  if (card.isFlipped || card.isMatched || room.flippedIndices.length >= 2) {
     return;
   }
 
-  // Can't flip more than 2 cards
-  if (room.flippedIndices.length >= 2) {
-    return;
-  }
-
-  // Flip the card
   card.isFlipped = true;
   room.flippedIndices.push(cardIndex);
 
@@ -400,27 +460,30 @@ function handleFlipCard(room, player, cardIndex) {
     playerId: player.id,
   });
 
-  // Check for match if two cards flipped
   if (room.flippedIndices.length === 2) {
-    setTimeout(() => checkMatch(room), 800);
+    stopTurnTimer(room);
+    room.matchTimer = setTimeout(() => {
+      room.matchTimer = null;
+      checkMatch(room);
+    }, MATCH_CHECK_DELAY_MS);
   }
 }
 
 function checkMatch(room) {
+  if (room.status !== 'playing' || room.flippedIndices.length !== 2) return;
+
   const [idx1, idx2] = room.flippedIndices;
   const card1 = room.cards[idx1];
   const card2 = room.cards[idx2];
+  room.flippedIndices = [];
 
-  const isMatch = card1.symbolId === card2.symbolId;
-
-  if (isMatch) {
-    // Mark as matched
-    card1.isMatched = true;
-    card2.isMatched = true;
-    room.matchedPairs++;
-
-    // Add score to current player
+  if (card1.symbolId === card2.symbolId) {
     const currentPlayer = room.players[room.currentPlayerIndex];
+    [card1, card2].forEach((card) => {
+      card.isMatched = true;
+      card.matchedBy = room.currentPlayerIndex;
+    });
+    room.matchedPairs++;
     currentPlayer.score++;
 
     console.log(`[Game] Match! ${currentPlayer.name} scored in room ${room.id}`);
@@ -430,67 +493,46 @@ function checkMatch(room) {
       isMatch: true,
       cardIndices: [idx1, idx2],
       playerId: currentPlayer.id,
+      playerIndex: room.currentPlayerIndex,
       playerScore: currentPlayer.score,
       matchedPairs: room.matchedPairs,
       totalPairs: GRID_CONFIGS[room.gridSize].totalPairs,
     });
 
-    // Check for game over
     if (room.matchedPairs === GRID_CONFIGS[room.gridSize].totalPairs) {
       endGame(room);
       return;
     }
-
-    // Reset flipped indices but keep turn (match = continue)
-    room.flippedIndices = [];
     startTurnTimer(room);
-
-  } else {
-    // No match - flip cards back
-    card1.isFlipped = false;
-    card2.isFlipped = false;
-
-    broadcast(room, {
-      type: 'MATCH_RESULT',
-      isMatch: false,
-      cardIndices: [idx1, idx2],
-    });
-
-    // Switch turn
-    room.currentPlayerIndex = (room.currentPlayerIndex + 1) % 2;
-    room.flippedIndices = [];
-
-    broadcast(room, {
-      type: 'TURN_CHANGED',
-      currentPlayerIndex: room.currentPlayerIndex,
-      roomState: getPublicRoomState(room),
-    });
-
-    startTurnTimer(room);
+    return;
   }
+
+  card1.isFlipped = false;
+  card2.isFlipped = false;
+  room.currentPlayerIndex = (room.currentPlayerIndex + 1) % 2;
+
+  broadcast(room, {
+    type: 'MATCH_RESULT',
+    isMatch: false,
+    cardIndices: [idx1, idx2],
+  });
+
+  startTurnTimer(room);
+  broadcast(room, {
+    type: 'TURN_CHANGED',
+    currentPlayerIndex: room.currentPlayerIndex,
+    roomState: getPublicRoomState(room),
+  });
 }
 
 function endGame(room) {
-  if (room.turnTimer) {
-    clearInterval(room.turnTimer);
-    room.turnTimer = null;
-  }
-
+  clearRoomTimers(room);
   room.status = 'finished';
+  room.endedAt = Date.now();
 
-  const player1 = room.players[0];
-  const player2 = room.players[1];
-
-  let winnerId = null;
-  let isDraw = false;
-
-  if (player1.score > player2.score) {
-    winnerId = player1.id;
-  } else if (player2.score > player1.score) {
-    winnerId = player2.id;
-  } else {
-    isDraw = true;
-  }
+  const [player1, player2] = room.players;
+  const isDraw = player1.score === player2.score;
+  const winnerId = isDraw ? null : (player1.score > player2.score ? player1.id : player2.id);
 
   console.log(`[Game] Game ended in room ${room.id}. Winner: ${winnerId || 'Draw'}`);
 
@@ -507,148 +549,137 @@ function endGame(room) {
 }
 
 // ============================================
-// WebSocket Server
+// Message Handling
 // ============================================
 
-const wss = new WebSocketServer({ port: PORT });
+function handleJoinGame(ws, payload) {
+  const { playerName, avatar, gridSize, roomId, isPrivate } = payload ?? {};
 
-console.log(`
-╔══════════════════════════════════════════════╗
-║   Memory Battle WebSocket Server v${VERSION}     ║
-║   Running on port ${PORT}                        ║
-╚══════════════════════════════════════════════╝
-`);
+  const target = typeof roomId === 'string' && roomId.trim() !== ''
+    ? rooms.get(roomId.trim().toUpperCase())
+    : null;
 
-wss.on('connection', (ws) => {
-  console.log('[WS] New connection established');
-
-  ws.on('message', (data) => {
-    try {
-      const message = JSON.parse(data.toString());
-      handleMessage(ws, message);
-    } catch (err) {
-      console.error('[WS] Failed to parse message:', err);
+  if (typeof roomId === 'string' && roomId.trim() !== '') {
+    if (!target) {
+      sendError(ws, 'ROOM_NOT_FOUND', 'Room not found');
+      return;
     }
-  });
+    if (target.status !== 'waiting' || target.players.length >= 2) {
+      sendError(ws, 'ROOM_FULL', 'Room is full');
+      return;
+    }
+  } else if (!Object.hasOwn(GRID_CONFIGS, gridSize ?? '4x4')) {
+    sendError(ws, 'INVALID_GRID_SIZE', 'Invalid grid size');
+    return;
+  }
 
-  ws.on('close', () => {
-    console.log('[WS] Connection closed');
-    leaveRoom(ws);
-  });
+  leaveRoom(ws);
 
-  ws.on('error', (err) => {
-    console.error('[WS] WebSocket error:', err);
-    leaveRoom(ws);
-  });
+  const player = {
+    id: uuidv4(),
+    name: (typeof playerName === 'string' && playerName.trim().slice(0, MAX_NAME_LENGTH)) || 'Player',
+    avatar: (typeof avatar === 'string' && avatar) || '👤',
+    score: 0,
+    ws,
+    isReady: false,
+    reconnectToken: uuidv4(),
+    disconnectTimer: null,
+  };
 
-  // Send welcome message
-  ws.send(JSON.stringify({
-    type: 'CONNECTED',
-    version: VERSION,
-  }));
-});
+  const grid = gridSize ?? '4x4';
+  const room = target
+    ?? (isPrivate === true ? null : findAvailableRoom(grid))
+    ?? createRoom(grid, isPrivate === true);
+
+  joinRoom(room, player);
+}
 
 function handleMessage(ws, message) {
   const { type, payload } = message;
 
   switch (type) {
-    case 'JOIN_GAME': {
-      const { playerName, avatar, gridSize } = payload;
-
-      // Create player
-      const player = {
-        id: uuidv4(),
-        name: playerName || 'Player',
-        avatar: avatar || '👤',
-        score: 0,
-        ws,
-        isReady: false,
-      };
-
-      // Find or create room
-      let room = findAvailableRoom(gridSize || '4x4');
-      if (!room) {
-        room = createRoom(gridSize || '4x4');
-      }
-
-      if (joinRoom(room, player)) {
-        sendToPlayer(player, {
-          type: 'JOINED_ROOM',
-          playerId: player.id,
-          roomId: room.id,
-          playerIndex: room.players.length - 1,
-          roomState: getPublicRoomState(room),
-        });
-
-        // Auto-start if 2 players
-        if (room.players.length === 2) {
-          setTimeout(() => startGame(room), 2000);
-        }
-      } else {
-        sendToPlayer(player, {
-          type: 'ERROR',
-          message: 'Failed to join room',
-        });
-      }
+    case 'JOIN_GAME':
+      handleJoinGame(ws, payload);
       break;
-    }
+
+    case 'RECONNECT':
+      handleReconnect(ws, payload?.reconnectToken);
+      break;
 
     case 'FLIP_CARD': {
-      const roomId = clientRooms.get(ws);
-      const player = clientPlayers.get(ws);
-      const room = rooms.get(roomId);
+      const session = sessionsBySocket.get(ws);
+      const room = session && rooms.get(session.roomId);
 
-      if (!room || !player) {
-        ws.send(JSON.stringify({
-          type: 'ERROR',
-          message: 'Not in a room',
-        }));
+      if (!room) {
+        sendError(ws, 'NOT_IN_ROOM', 'Not in a room');
         return;
       }
-
       if (room.status !== 'playing') {
-        ws.send(JSON.stringify({
-          type: 'ERROR',
-          message: 'Game not in progress',
-        }));
+        sendError(ws, 'GAME_NOT_IN_PROGRESS', 'Game not in progress');
         return;
       }
-
-      handleFlipCard(room, player, payload.cardIndex);
+      handleFlipCard(room, session.player, payload?.cardIndex);
       break;
     }
 
-    case 'LEAVE_ROOM': {
+    case 'LEAVE_ROOM':
       leaveRoom(ws);
-      ws.send(JSON.stringify({
-        type: 'LEFT_ROOM',
-      }));
+      send(ws, { type: 'LEFT_ROOM' });
       break;
-    }
 
     case 'REMATCH': {
-      const roomId = clientRooms.get(ws);
-      const room = rooms.get(roomId);
-
+      const session = sessionsBySocket.get(ws);
+      const room = session && rooms.get(session.roomId);
       if (room && room.status === 'finished' && room.players.length === 2) {
         startGame(room);
       }
       break;
     }
 
-    case 'PING': {
-      ws.send(JSON.stringify({ type: 'PONG' }));
+    case 'PING':
+      send(ws, { type: 'PONG' });
       break;
-    }
 
     default:
       console.log(`[WS] Unknown message type: ${type}`);
   }
 }
 
-// Health check endpoint for Railway
-import http from 'http';
+// ============================================
+// WebSocket Server
+// ============================================
 
+const wss = new WebSocketServer({ port: PORT });
+
+console.log(`[WS] Memory Battle WebSocket Server v${VERSION} running on port ${PORT}`);
+
+wss.on('connection', (ws) => {
+  ws.on('message', (data) => {
+    let message;
+    try {
+      message = JSON.parse(data.toString());
+    } catch (err) {
+      console.error('[WS] Failed to parse message:', err);
+      return;
+    }
+    try {
+      handleMessage(ws, message);
+    } catch (err) {
+      console.error('[WS] Failed to handle message:', err);
+      sendError(ws, 'INTERNAL_ERROR', 'Internal server error');
+    }
+  });
+
+  ws.on('close', () => handleDisconnect(ws));
+
+  ws.on('error', (err) => {
+    console.error('[WS] WebSocket error:', err);
+  });
+
+  send(ws, { type: 'CONNECTED', version: VERSION });
+});
+
+// Health check endpoint for Railway
 const healthServer = http.createServer((req, res) => {
   if (req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });

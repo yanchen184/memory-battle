@@ -97,7 +97,7 @@ describe('本地規則', () => {
     expect(game.current.gameState).toMatchObject({ phase: 'GAME_OVER', winner: 'DRAW' })
   })
 
-  it('LOC-8 缺口：判定前逾時，配對分數算給下一位', () => {
+  it('LOC-8 第二張牌翻開後停止計時，判定前不會逾時，分數算給翻牌者', () => {
     const game = start()
     const [a, b] = pair(game)
     tick(29_500)
@@ -105,10 +105,11 @@ describe('本地規則', () => {
     flip(game, b)
     tick(0)
     tick(800)
-    expect(scores(game)).toEqual([0, 1])
+    expect(scores(game)).toEqual([1, 0])
+    expect(game.current.gameState).toMatchObject({ currentTurn: 1, turnTimeLeft: 30 })
   })
 
-  it('LOC-9 缺口：判定前逾時，配對失敗會換兩次人', () => {
+  it('LOC-9 判定前接近逾時，配對失敗只換一次人', () => {
     const game = start()
     const [a, b] = mismatch(game)
     tick(29_500)
@@ -116,10 +117,10 @@ describe('本地規則', () => {
     flip(game, b)
     tick(0)
     tick(800)
-    expect(game.current.gameState.currentTurn).toBe(1)
+    expect(game.current.gameState.currentTurn).toBe(2)
   })
 
-  it('LOC-10 缺口：判定中離開再開局，新局第一次點牌無效', () => {
+  it('LOC-10 判定中離開再開局，新局第一次點牌有效且舊判定不會作用到新局', () => {
     const game = start()
     const [a, b] = mismatch(game)
     flip(game, a)
@@ -127,14 +128,16 @@ describe('本地規則', () => {
     tick(0)
     act(() => game.current.resetGame())
     act(() => game.current.startGame('甲', '乙', '4x4'))
-    flip(game, game.current.gameState.cards[0].id)
-    expect(game.current.gameState.flippedCards).toEqual([])
+    const first = game.current.gameState.cards[0].id
+    flip(game, first)
+    tick(800)
+    expect(game.current.gameState).toMatchObject({ flippedCards: [first], currentTurn: 1 })
   })
 
-  it('LOC-11 缺口：StrictMode 開發模式下，配對一次計 2 分並收集 4 張牌', () => {
+  it('LOC-11 StrictMode 開發模式下，配對一次只計 1 分並收集 1 對', () => {
     const game = start('4x4', true)
     play(game, pair(game))
     const player = game.current.gameState.players![0]
-    expect([player.score, player.collectedCards.length, game.current.gameState.matchedPairs]).toEqual([2, 4, 2])
+    expect([player.score, player.collectedCards!.length, game.current.gameState.matchedPairs]).toEqual([1, 1, 1])
   })
 })
