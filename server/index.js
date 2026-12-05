@@ -649,9 +649,23 @@ function handleMessage(ws, message) {
 // WebSocket Server
 // ============================================
 
-const wss = new WebSocketServer({ port: PORT });
+// /health 與 WebSocket 共用同一個 PORT
+const server = http.createServer((req, res) => {
+  if (req.url === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      status: 'ok',
+      version: VERSION,
+      rooms: rooms.size,
+      connections: wss.clients.size,
+    }));
+  } else {
+    res.writeHead(404);
+    res.end();
+  }
+});
 
-console.log(`[WS] Memory Battle WebSocket Server v${VERSION} running on port ${PORT}`);
+const wss = new WebSocketServer({ server });
 
 wss.on('connection', (ws) => {
   ws.on('message', (data) => {
@@ -679,22 +693,6 @@ wss.on('connection', (ws) => {
   send(ws, { type: 'CONNECTED', version: VERSION });
 });
 
-// Health check endpoint for Railway
-const healthServer = http.createServer((req, res) => {
-  if (req.url === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({
-      status: 'ok',
-      version: VERSION,
-      rooms: rooms.size,
-      connections: wss.clients.size,
-    }));
-  } else {
-    res.writeHead(404);
-    res.end();
-  }
-});
-
-healthServer.listen(PORT + 1, () => {
-  console.log(`[Health] Health check server running on port ${PORT + 1}`);
+server.listen(PORT, () => {
+  console.log(`[WS] Memory Battle WebSocket Server v${VERSION} running on port ${PORT} (HTTP /health on the same port)`);
 });

@@ -118,7 +118,8 @@ function VictoryScreenComponent({
     );
 
     // Continuous title glow
-    gsap.to(titleRef.current, {
+    const title = titleRef.current;
+    gsap.to(title, {
       textShadow: isDraw
         ? `0 0 30px ${NEON_COLORS.YELLOW}, 0 0 60px ${NEON_COLORS.YELLOW}`
         : `0 0 30px ${NEON_COLORS.GREEN}, 0 0 60px ${NEON_COLORS.GREEN}`,
@@ -130,7 +131,7 @@ function VictoryScreenComponent({
 
     return () => {
       tl.kill();
-      gsap.killTweensOf(titleRef.current);
+      gsap.killTweensOf(title);
     };
   }, [isDraw]);
 

@@ -2,7 +2,7 @@
 
 程式基準 `2451479`，2026-12-05 建立基線；2026-12-06 在分支 `yanchen184/openspec-memory-battle-baseline` 修正。
 
-**HEAD 已可建置並打開，本地、AI、線上（repo 內 server）三種模式都能玩到結算並存戰績，線上支援房號加入與斷線重連。正式環境仍是 404，未部署。**
+**HEAD 已可建置並打開，本地、AI、線上（repo 內 server）三種模式都能玩到結算並存戰績，線上支援房號加入與斷線重連。正式環境仍是 404，未部署；部署方案見 `RAILWAY-DEPLOY.md`（待核准）。**
 
 ## 來源與部署
 
@@ -38,7 +38,7 @@ Hub 的 Railway 開關機排程已停用，2026-04-22 至 04-25 查到的 8 次�
 
 ## 驗證結果
 
-2026-12-06，分支 HEAD：
+2026-12-06，分支 HEAD，Node 20.20.2（與 `deploy.yml`、`ci.yml` 同版），`npm ci` 乾淨安裝：
 
 | 檢查 | 結果 |
 |---|---|
@@ -47,11 +47,12 @@ Hub 的 Railway 開關機排程已停用，2026-04-22 至 04-25 查到的 8 次�
 | `npm test` | ✅ 44 條通過（vitest 4.1.12） |
 | `npm run test:e2e` | ✅ 6 條通過（HEAD 正式建置 + 本機 server，含手機 390×844、像素字型載入 UI-6） |
 | `npm run build` | ✅ 成功，無警告；Google Fonts `@import` 移到 `src/index.css` 第一行，建置後 CSS 以它開頭 |
-| `npx eslint .` | ✅ 0 錯誤、3 個既有警告 |
+| `npm run lint -- --max-warnings=0` | ✅ 0 錯誤、0 警告：原本 3 個 `react-hooks/exhaustive-deps` 警告（Lobby、Timer、VictoryScreen 在 cleanup 讀 `ref.current`）改成在 effect 內先存成區域變數 |
+| `server/` 啟動 | ✅ `npm ci` + `PORT=8080 npm start`，`/health` 與 WebSocket 同在 8080（SRV-9）；兩個客戶端配對到 `GAME_STARTED` |
 | `npm audit`（根目錄，含 dev） | ✅ 0 個弱點：react-router-dom 6.30.3 換成 `react-router` 7.18.7（API 相容，路由測試 RTE-1～3），vitest 3 → 4，其餘 `npm audit fix` |
 | `npm audit`（`server/`） | ✅ 0 個弱點：ws 8.23.1；uuid 改用 Node 內建 `crypto.randomUUID` |
 
-升級後全部套件的 `engines` 都接受 Node 20.19（部署 workflow 用 Node 20）。`react-router` 的 npm `latest` 是 8.x（要求 Node ≥ 22.22），本專案鎖 7.x。
+升級後全部套件的 `engines` 都接受 Node 20.19（部署 workflow 用 Node 20）。`server.test.ts` 原本用 Node 22 才有的全域 `WebSocket`，在 Node 20 整組無法啟動；改用 devDependency `ws`。`react-router` 的 npm `latest` 是 8.x（要求 Node ≥ 22.22），本專案鎖 7.x。
 
 原基線的 8 個缺口都已修正，對應測試改為斷言正確行為：
 
@@ -101,14 +102,14 @@ Hub 讀的是 `yanchen184/love-letter-server` 的 `master`（`aeb2566`）。GitH
 
 ### 建議
 
-1. 正式後端用 repo 內 `server/`：在 Railway 新建服務，根目錄設 `server`（已有 `package.json`、`Procfile`、`railway.json`），提供 `/health`。
-2. 拿到網址後，在 GitHub repo 設 Actions 變數 `VITE_WS_URL`，`deploy.yml` 的 Build 步驟加 `env: VITE_WS_URL: ${{ vars.VITE_WS_URL }}`，正式建置才不會連 Hub。
+1. 正式後端用 repo 內 `server/`，步驟見 `RAILWAY-DEPLOY.md`。原本 `/health` 開在 `PORT+1`，Railway 對外只轉 `$PORT`，健康檢查會失敗；本 PR 改成 WebSocket 與 `/health` 共用 `PORT`，`railway.json` 加 `healthcheckPath`。
+2. 拿到網址後，在 GitHub repo 設 Actions 變數 `VITE_WS_URL`。本 PR 已在 `deploy.yml` 的 Build 步驟加 `env: VITE_WS_URL: ${{ vars.VITE_WS_URL }}`；變數沒設時建置結果與原本相同（連 Hub）。
 3. Pages 站台目前查不到（API 404）；合併前先到 repo Settings → Pages 確認來源設為 GitHub Actions。
 4. `memory-battle-server` repo 不再維護，或改成同步本 repo 的 `server/`；不要部署它現在的版本。
 
 ## 重跑
 
-需要 Node 22 以上，且 `server/` 已安裝依賴。
+需要 Node 20 以上，且 `server/` 已安裝依賴（`npm ci --prefix server`）。PR 與 master 由 `.github/workflows/ci.yml` 自動跑 lint、build、單元與 E2E。
 
 ```bash
 npm test

@@ -49,7 +49,8 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
     );
 
     // Title glow loop
-    gsap.to(titleRef.current, {
+    const title = titleRef.current;
+    gsap.to(title, {
       textShadow: `0 0 30px ${NEON_COLORS.CYAN}, 0 0 60px ${NEON_COLORS.CYAN}40`,
       duration: 2,
       repeat: -1,
@@ -59,7 +60,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
 
     return () => {
       tl.kill();
-      gsap.killTweensOf(titleRef.current);
+      gsap.killTweensOf(title);
     };
   }, []);
 

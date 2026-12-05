@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { WebSocket } from 'ws'
 
 const PORT = '3101'
 interface Message { type: string; [field: string]: unknown }
@@ -195,15 +196,23 @@ describe('repo 內 server', () => {
     await expect(client.next('GAME_STARTED', 2500)).rejects.toThrow()
   })
 
-  it('SRV-9 PORT 由環境變數設為 7080 時正常啟動，健康檢查在 7081', async () => {
+  it('SRV-9 PORT 由環境變數設為 7080 時，WebSocket 與 /health 都在 7080', async () => {
     const other = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: '7080' }, stdio: 'ignore' })
     try {
       let body: { status?: string } = {}
       for (let i = 0; i < 50 && body.status !== 'ok'; i++) {
-        body = await fetch('http://localhost:7081/health').then((r) => r.json()).catch(() => ({}))
+        body = await fetch('http://localhost:7080/health').then((r) => r.json()).catch(() => ({}))
         if (body.status !== 'ok') await new Promise((resolve) => setTimeout(resolve, 100))
       }
       expect(body.status).toBe('ok')
+      expect((await fetch('http://localhost:7080/nope')).status).toBe(404)
+      const ws = new WebSocket('ws://localhost:7080/ws/memory-battle')
+      const first = await new Promise<Message>((resolve, reject) => {
+        ws.addEventListener('message', (event) => resolve(JSON.parse(String(event.data))))
+        ws.addEventListener('error', reject)
+      })
+      ws.close()
+      expect(first.type).toBe('CONNECTED')
     } finally {
       other.kill()
     }

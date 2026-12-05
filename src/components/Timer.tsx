@@ -20,7 +20,8 @@ function TimerComponent({ timeLeft, maxTime, isWarning }: TimerProps) {
 
   // Warning flash animation + sound
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
 
     if (isWarning) {
       // Play warning sound on every second when low time
@@ -28,7 +29,7 @@ function TimerComponent({ timeLeft, maxTime, isWarning }: TimerProps) {
         soundManager.playTimerWarning();
       }
 
-      gsap.to(containerRef.current, {
+      gsap.to(container, {
         opacity: 0.7,
         duration: 0.2,
         ease: 'steps(2)',
@@ -36,15 +37,15 @@ function TimerComponent({ timeLeft, maxTime, isWarning }: TimerProps) {
         yoyo: true,
       });
     } else {
-      gsap.killTweensOf(containerRef.current);
-      gsap.to(containerRef.current, {
+      gsap.killTweensOf(container);
+      gsap.to(container, {
         opacity: 1,
         duration: 0.1,
       });
     }
 
     return () => {
-      gsap.killTweensOf(containerRef.current);
+      gsap.killTweensOf(container);
     };
   }, [isWarning, timeLeft]);
 

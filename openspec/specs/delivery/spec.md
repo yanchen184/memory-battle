@@ -25,11 +25,11 @@ HEAD SHALL 通過型別檢查與正式建置，建置結果可直接開啟首頁
 - **THEN** 顯示三個模式按鈕與戰績區，沒有頁面錯誤
 
 ### Requirement: server 依 PORT 啟動
-server SHALL 以數值處理環境變數 PORT，健康檢查使用 PORT 加 1。
+server SHALL 以數值處理環境變數 PORT，WebSocket 與 HTTP `GET /health` 共用這一個 port。
 
 #### Scenario: PORT 為 7080（SRV-9）
 - **WHEN** 以環境變數 PORT=7080 啟動 server
-- **THEN** 遊戲 port 為 7080，健康檢查在 7081
+- **THEN** `GET http://localhost:7080/health` 回 `status: ok`，其他路徑回 404，`ws://localhost:7080/<任意路徑>` 可連線並收到 `CONNECTED`
 
 ### Requirement: 線上模式使用 repo 內 server
 線上模式 SHALL 以 repo 內 `server/` 為後端；前端連線位址由建置時的 `VITE_WS_URL` 決定。
