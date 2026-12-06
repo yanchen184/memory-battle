@@ -8,7 +8,7 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { soundManager } from '../utils/sound';
 import { resolveWsUrl } from '../utils/online';
 
-const WS_URL = resolveWsUrl(import.meta.env.VITE_WS_URL, import.meta.env.DEV);
+export const WS_URL = resolveWsUrl(import.meta.env.VITE_WS_URL, import.meta.env.DEV);
 export const ONLINE_UNCONFIGURED_MESSAGE = '線上模式尚未開放：這個版本建置時沒有設定對戰伺服器';
 
 const RECONNECT_TOKEN_KEY = 'memory-battle-reconnect-token';
@@ -24,6 +24,7 @@ export type ServerErrorCode =
   | 'INVALID_CARD'
   | 'NOT_IN_ROOM'
   | 'GAME_NOT_IN_PROGRESS'
+  | 'LOBBY_TICKET_INVALID'
   | 'INTERNAL_ERROR';
 
 export interface ServerError {
@@ -37,6 +38,7 @@ export interface RoomPlayer {
   avatar: string;
   score: number;
   isReady: boolean;
+  isVerified?: boolean;
   isConnected: boolean;
 }
 
@@ -64,7 +66,7 @@ export interface RoomState {
 }
 
 type ServerMessage =
-  | { type: 'CONNECTED' | 'LEFT_ROOM' | 'PONG' }
+  | { type: 'CONNECTED' | 'LEFT_ROOM' | 'PONG' | 'IDENTITY' }
   | { type: 'JOINED_ROOM' | 'RECONNECTED'; playerId: string; roomId: string; playerIndex: number; reconnectToken: string; roomState: RoomState }
   | { type: 'PLAYER_JOINED' | 'PLAYER_LEFT' | 'PLAYER_DISCONNECTED' | 'PLAYER_RECONNECTED' | 'GAME_STARTED' | 'TURN_CHANGED' | 'TURN_TIMEOUT' | 'GAME_ENDED'; roomState: RoomState }
   | { type: 'CARD_FLIPPED'; cardIndex: number; card: { symbol: string; symbolId: number } }
@@ -86,6 +88,8 @@ export interface JoinGameOptions {
   gridSize?: string;
   roomId?: string;
   isPrivate?: boolean;
+  /** 大廳發給本遊戲的票證；伺服器驗章後以帳號名稱入座。 */
+  lobbyTicket?: string;
 }
 
 export interface UseWebSocketReturn {
@@ -220,6 +224,7 @@ export function useWebSocket(): UseWebSocketReturn {
         break;
 
       case 'CONNECTED':
+      case 'IDENTITY':
       case 'PONG':
         break;
     }
@@ -298,9 +303,9 @@ export function useWebSocket(): UseWebSocketReturn {
     }
   }, []);
 
-  const joinGame = useCallback(({ playerName, avatar, gridSize, roomId, isPrivate }: JoinGameOptions) => {
+  const joinGame = useCallback(({ playerName, avatar, gridSize, roomId, isPrivate, lobbyTicket }: JoinGameOptions) => {
     setLastError(null);
-    sendMessage('JOIN_GAME', { playerName, avatar, gridSize, roomId, isPrivate });
+    sendMessage('JOIN_GAME', { playerName, avatar, gridSize, roomId, isPrivate, lobbyTicket });
   }, [sendMessage]);
 
   const flipCard = useCallback((cardIndex: number) => {

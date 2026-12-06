@@ -2,11 +2,12 @@
  * OnlineMatch - 線上對戰：大廳、等待房、對局
  */
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { MatchView } from '../components/MatchView';
 import { OnlineLobby } from '../components/OnlineLobby';
 import { WaitingRoom } from '../components/WaitingRoom';
-import { useWebSocket } from '../hooks/useWebSocket';
+import { lobbyTicket, useLobbyAccount } from '../hooks/useLobbyAccount';
+import { useWebSocket, type JoinGameOptions, type ServerError } from '../hooks/useWebSocket';
 import { buildOnlineRecord, toBoardCards, toSeatPlayers } from '../utils/online';
 import { toVictoryData } from '../utils/victory';
 
@@ -37,6 +38,20 @@ export function OnlineMatch({ onExit }: OnlineMatchProps) {
     connectionState, roomState, playerIndex, lastError,
     joinGame, flipCard, leaveRoom, requestRematch,
   } = useWebSocket();
+  const lobby = useLobbyAccount();
+  const [ticketError, setTicketError] = useState<ServerError | null>(null);
+
+  const handleJoin = useCallback((options: JoinGameOptions) => {
+    setTicketError(null);
+    if (lobby.account.status !== 'verified') {
+      joinGame(options);
+      return;
+    }
+    const { name } = lobby.account.user;
+    lobbyTicket()
+      .then((ticket) => joinGame({ ...options, playerName: name, lobbyTicket: ticket }))
+      .catch(() => setTicketError({ code: 'LOBBY_TICKET_INVALID', message: '無法向遊戲王大廳取得票證，請重新登入' }));
+  }, [joinGame, lobby.account]);
 
   const handleExit = useCallback(() => {
     leaveRoom();
@@ -55,7 +70,10 @@ export function OnlineMatch({ onExit }: OnlineMatchProps) {
   }, [cards, flipCard]);
 
   if (!roomState || playerIndex === null) {
-    return <OnlineLobby connectionState={connectionState} lastError={lastError} onJoinGame={joinGame} onBack={onExit} />;
+    return (
+      <OnlineLobby connectionState={connectionState} lastError={ticketError ?? lastError}
+        onJoinGame={handleJoin} onBack={onExit} lobby={lobby} />
+    );
   }
 
   if (roomState.status === 'waiting') {

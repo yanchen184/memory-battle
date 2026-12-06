@@ -4,6 +4,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { ConnectionStatus } from './ConnectionStatus';
+import { LobbyAccountBar } from './LobbyAccountBar';
+import type { LobbyAccountControls } from '../hooks/useLobbyAccount';
 import type { GridSize } from '../types';
 import type { ConnectionState, JoinGameOptions, ServerError, ServerErrorCode } from '../hooks/useWebSocket';
 
@@ -21,6 +23,8 @@ interface OnlineLobbyProps {
   lastError: ServerError | null;
   onJoinGame: (options: JoinGameOptions) => void;
   onBack: () => void;
+  /** 大廳帳號；已驗證時以帳號名稱入座，不顯示自填名字。 */
+  lobby?: LobbyAccountControls;
 }
 
 function connectionLabel({ isConfigured, isConnected, isConnecting }: ConnectionState) {
@@ -29,14 +33,15 @@ function connectionLabel({ isConfigured, isConnected, isConnecting }: Connection
   return isConnecting ? 'CONNECTING' as const : 'RECONNECTING' as const;
 }
 
-export function OnlineLobby({ connectionState, lastError, onJoinGame, onBack }: OnlineLobbyProps) {
+export function OnlineLobby({ connectionState, lastError, onJoinGame, onBack, lobby }: OnlineLobbyProps) {
   const [mode, setMode] = useState<'select' | 'create' | 'join'>('select');
   const [playerName, setPlayerName] = useState('');
   const [roomCode, setRoomCode] = useState('');
   const [gridSize, setGridSize] = useState<GridSize>('4x4');
   const canSend = connectionState.isConnected;
   const waitingText = connectionState.isConfigured ? '連線中…' : '線上模式未開放';
-  const name = playerName.trim() || '玩家';
+  const accountName = lobby?.account.status === 'verified' ? lobby.account.user.name : null;
+  const name = accountName ?? (playerName.trim() || '玩家');
 
   const handleCreate = (e: FormEvent) => {
     e.preventDefault();
@@ -68,10 +73,16 @@ export function OnlineLobby({ connectionState, lastError, onJoinGame, onBack }: 
       {connectionState.error && (
         <p className="mb-4 text-sm text-[var(--text-muted)]">{connectionState.error}</p>
       )}
+      {lobby && <LobbyAccountBar account={lobby.account} onLogin={lobby.login} onLogout={lobby.logout} />}
     </>
   );
 
-  const nameField = (
+  const nameField = accountName !== null ? (
+    <p data-testid="join-with-account" className="mb-6 px-4 py-3 text-sm font-bold text-center"
+      style={{ border: '3px dashed #6bcf7f' }}>
+      以大廳帳號「{accountName}」入座
+    </p>
+  ) : (
     <div className="mb-6">
       <label htmlFor="online-name" className="block text-sm font-medium mb-2">你的名字</label>
       <input id="online-name" type="text" value={playerName} maxLength={12}

@@ -68,6 +68,9 @@ export function WaitingRoom({ roomId, players, onLeave }: WaitingRoomProps) {
                 {player.avatar}
               </div>
               <p className="text-sm font-bold">{player.name}</p>
+              {player.isVerified && (
+                <p data-testid="seat-verified" className="text-xs" style={{ color: '#3e9e52' }}>✓ 大廳帳號</p>
+              )}
             </div>
           ))}
           <div className="text-3xl md:text-4xl opacity-50">VS</div>

@@ -9,6 +9,7 @@
 import http from 'http';
 import { WebSocketServer } from 'ws';
 import { randomUUID } from 'node:crypto';
+import { bearerToken, createLobbyVerifier, TicketError } from './lobby-auth.js';
 
 const VERSION = '1.1.0';
 
@@ -24,6 +25,7 @@ function readPositiveInt(name, fallback) {
 
 const PORT = readPositiveInt('PORT', 3001);
 const RECONNECT_GRACE_MS = readPositiveInt('RECONNECT_GRACE_MS', 30_000);
+const lobby = createLobbyVerifier();
 
 // ============================================
 // Game Constants
@@ -169,6 +171,7 @@ function getPublicRoomState(room) {
       avatar: p.avatar,
       score: p.score,
       isReady: p.isReady,
+      isVerified: Boolean(p.accountId),
       isConnected: p.ws !== null,
     })),
     cards: room.cards.map((c) => ({
@@ -552,8 +555,19 @@ function endGame(room) {
 // Message Handling
 // ============================================
 
-function handleJoinGame(ws, payload) {
-  const { playerName, avatar, gridSize, roomId, isPrivate } = payload ?? {};
+async function handleJoinGame(ws, payload) {
+  const { playerName, avatar, gridSize, roomId, isPrivate, lobbyTicket } = payload ?? {};
+
+  let account = null;
+  if (lobbyTicket !== undefined && lobbyTicket !== null) {
+    try {
+      account = await lobby.verify(lobbyTicket);
+    } catch (err) {
+      if (!(err instanceof TicketError)) console.error('[LOBBY] Ticket verification failed:', err);
+      sendError(ws, 'LOBBY_TICKET_INVALID', err instanceof TicketError ? err.message : '無法驗證大廳帳號');
+      return;
+    }
+  }
 
   const target = typeof roomId === 'string' && roomId.trim() !== ''
     ? rooms.get(roomId.trim().toUpperCase())
@@ -577,7 +591,10 @@ function handleJoinGame(ws, payload) {
 
   const player = {
     id: randomUUID(),
-    name: (typeof playerName === 'string' && playerName.trim().slice(0, MAX_NAME_LENGTH)) || 'Player',
+    name: account
+      ? account.name.slice(0, MAX_NAME_LENGTH)
+      : (typeof playerName === 'string' && playerName.trim().slice(0, MAX_NAME_LENGTH)) || 'Player',
+    accountId: account?.id ?? null,
     avatar: (typeof avatar === 'string' && avatar) || '👤',
     score: 0,
     ws,
@@ -591,6 +608,7 @@ function handleJoinGame(ws, payload) {
     ?? (isPrivate === true ? null : findAvailableRoom(grid))
     ?? createRoom(grid, isPrivate === true);
 
+  if (account) send(ws, { type: 'IDENTITY', user: account, issuer: lobby.issuer });
   joinRoom(room, player);
 }
 
@@ -599,7 +617,10 @@ function handleMessage(ws, message) {
 
   switch (type) {
     case 'JOIN_GAME':
-      handleJoinGame(ws, payload);
+      handleJoinGame(ws, payload).catch((err) => {
+        console.error('[WS] Failed to join game:', err);
+        sendError(ws, 'INTERNAL_ERROR', 'Internal server error');
+      });
       break;
 
     case 'RECONNECT':
@@ -650,8 +671,52 @@ function handleMessage(ws, message) {
 // ============================================
 
 // /health 與 WebSocket 共用同一個 PORT
+const LOBBY_ME_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Authorization',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+};
+
+function sendJson(res, status, body) {
+  res.writeHead(status, { ...LOBBY_ME_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+/** GET /api/lobby/me：驗大廳票證，回傳伺服器確認過的帳號。 */
+async function handleLobbyMe(req, res) {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, LOBBY_ME_HEADERS);
+    res.end();
+    return;
+  }
+  if (req.method !== 'GET') {
+    sendJson(res, 405, { error: 'Method not allowed' });
+    return;
+  }
+  const ticket = bearerToken(req);
+  if (!ticket) {
+    sendJson(res, 401, { error: '缺少大廳票證' });
+    return;
+  }
+  try {
+    sendJson(res, 200, { user: await lobby.verify(ticket), issuer: lobby.issuer });
+  } catch (err) {
+    if (err instanceof TicketError) {
+      sendJson(res, 401, { error: err.message });
+      return;
+    }
+    console.error('[LOBBY] Ticket verification failed:', err);
+    sendJson(res, 502, { error: '無法驗證大廳帳號' });
+  }
+}
+
 const server = http.createServer((req, res) => {
-  if (req.url === '/health') {
+  if (req.url === '/api/lobby/me') {
+    handleLobbyMe(req, res).catch((err) => {
+      console.error('[LOBBY] /api/lobby/me failed:', err);
+      if (!res.headersSent) sendJson(res, 500, { error: 'Internal server error' });
+    });
+  } else if (req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
       status: 'ok',

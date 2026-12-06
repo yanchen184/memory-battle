@@ -81,6 +81,8 @@ npm run preview
 3. 等待對手加入
 4. 開始遊戲！
 
+**遊戲王大廳帳號（選用）：** 線上對戰頁頂端可「用大廳帳號登入」，對戰伺服器驗證大廳票證後以帳號名稱入座；不登入照舊以訪客自填名稱遊玩。設定與實測見 [docs/lobby-sso.md](docs/lobby-sso.md)。
+
 **後端伺服器：** https://love-letter-server-production.up.railway.app
 
 ---
