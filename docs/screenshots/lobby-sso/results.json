@@ -2,7 +2,7 @@
   "lobby": "http://localhost:8787",
   "game": "http://localhost:5294/memory-battle/",
   "server": "http://localhost:3104",
-  "email": "memory-sso-1796569642018@example.test",
+  "email": "memory-sso-1796570783473@example.test",
   "results": [
     {
       "name": "未登入時顯示訪客",
@@ -22,7 +22,7 @@
     {
       "name": "對戰伺服器驗證身分",
       "pass": true,
-      "detail": "GET http://localhost:3104/api/lobby/me → {\"user\":{\"id\":\"45217c0b-7f2e-461b-82ab-c0f5fcf95b15\",\"name\":\"尊上記憶測試\"},\"issuer\":\"http://localhost:8787\"}"
+      "detail": "GET http://localhost:3104/api/lobby/me → {\"user\":{\"id\":\"3ca84169-9379-4668-8c24-c12afd62a023\",\"name\":\"尊上記憶測試\"},\"issuer\":\"http://localhost:8787\"}"
     },
     {
       "name": "建房表單改用帳號名稱",
@@ -32,7 +32,7 @@
     {
       "name": "以驗證過的帳號入座",
       "pass": true,
-      "detail": "房號 8039918E，座位顯示「尊上記憶測試」與「✓ 大廳帳號」"
+      "detail": "房號 2616AA6F，座位顯示「尊上記憶測試」與「✓ 大廳帳號」"
     },
     {
       "name": "訪客加入後開局，對手看到帳號名稱",
@@ -40,9 +40,39 @@
       "detail": "訪客畫面含「尊上記憶測試」"
     },
     {
+      "name": "第二分頁提示帳號正在別處對戰",
+      "pass": true,
+      "detail": "這個大廳帳號正在其他分頁或裝置對戰 房間 2616AA6F 在這裡繼續對局"
+    },
+    {
+      "name": "同帳號第二分頁不能再入座",
+      "pass": true,
+      "detail": "這個大廳帳號已經坐在其他房間 房間 2616AA6F 在這裡繼續對局"
+    },
+    {
+      "name": "接手後回到同一房間",
+      "pass": true,
+      "detail": "第二分頁顯示「房間：2616AA6F」"
+    },
+    {
+      "name": "舊分頁被告知座位已移走",
+      "pass": true,
+      "detail": "此座位已在其他分頁或裝置繼續 房間 2616AA6F 在這裡繼續對局"
+    },
+    {
+      "name": "關掉重開自動回到原座位",
+      "pass": true,
+      "detail": "新分頁沒有 reconnect token，以大廳帳號回到房間 2616AA6F"
+    },
+    {
+      "name": "對手看到帳號玩家重新連線",
+      "pass": true,
+      "detail": "訪客畫面的「對手斷線」提示消失"
+    },
+    {
       "name": "正確票證 200",
       "pass": true,
-      "detail": "{\"user\":{\"id\":\"45217c0b-7f2e-461b-82ab-c0f5fcf95b15\",\"name\":\"尊上記憶測試\"},\"issuer\":\"http://localhost:8787\"}"
+      "detail": "{\"user\":{\"id\":\"3ca84169-9379-4668-8c24-c12afd62a023\",\"name\":\"尊上記憶測試\"},\"issuer\":\"http://localhost:8787\"}"
     },
     {
       "name": "沒帶票證 401",
@@ -73,6 +103,11 @@
       "name": "大廳 session 已清除",
       "pass": true,
       "detail": "GET /api/session → user=null"
+    },
+    {
+      "name": "登出後以訪客入座",
+      "pass": true,
+      "detail": "座位顯示「登出後訪客」，沒有「✓ 大廳帳號」"
     }
   ]
 }

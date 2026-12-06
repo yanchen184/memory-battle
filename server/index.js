@@ -76,6 +76,10 @@ const sessionsBySocket = new Map();
 /** @type {Map<string, { player: Player, roomId: string }>} */
 const sessionsByToken = new Map();
 
+/** 大廳帳號 → 該帳號目前的座位；一個帳號同時只坐一席 */
+/** @type {Map<string, { player: Player, roomId: string }>} */
+const seatsByAccount = new Map();
+
 // ============================================
 // Data Types
 // ============================================
@@ -94,6 +98,7 @@ const sessionsByToken = new Map();
  * @typedef {Object} Player
  * @property {string} id - Player unique ID
  * @property {string} name - Display name
+ * @property {string|null} accountId - Verified lobby account id, null for guests
  * @property {string} avatar - Avatar emoji
  * @property {number} score - Current score
  * @property {WebSocket|null} ws - WebSocket connection, null while disconnected
@@ -157,8 +162,8 @@ function broadcast(room, message) {
   room.players.forEach((player) => send(player.ws, message));
 }
 
-function sendError(ws, code, message) {
-  send(ws, { type: 'ERROR', code, message });
+function sendError(ws, code, message, extra = {}) {
+  send(ws, { type: 'ERROR', code, message, ...extra });
 }
 
 function getPublicRoomState(room) {
@@ -255,6 +260,7 @@ function joinRoom(room, player) {
   const session = { player, roomId: room.id };
   sessionsBySocket.set(player.ws, session);
   sessionsByToken.set(player.reconnectToken, session);
+  if (player.accountId) seatsByAccount.set(player.accountId, session);
 
   console.log(`[Room] Player ${player.name} joined room ${room.id}`);
 
@@ -277,6 +283,9 @@ function removePlayer(room, player) {
   clearTimeout(player.disconnectTimer);
   sessionsByToken.delete(player.reconnectToken);
   if (player.ws) sessionsBySocket.delete(player.ws);
+  if (player.accountId && seatsByAccount.get(player.accountId)?.player === player) {
+    seatsByAccount.delete(player.accountId);
+  }
 
   room.players = room.players.filter((p) => p !== player);
   clearRoomTimers(room);
@@ -335,19 +344,16 @@ function handleDisconnect(ws) {
   }, RECONNECT_GRACE_MS);
 }
 
-function handleReconnect(ws, token) {
-  const session = typeof token === 'string' ? sessionsByToken.get(token) : undefined;
-  const room = session && rooms.get(session.roomId);
-  if (!session || !room) {
-    sendError(ws, 'RECONNECT_FAILED', 'Seat is no longer available');
-    return;
-  }
-
-  leaveRoom(ws);
+/** 把座位交給 ws；原本坐在這席的另一條連線收到 SEAT_TAKEN_OVER 後關閉。 */
+function resumeSeat(ws, session, room) {
   const { player } = session;
-  if (player.ws && player.ws !== ws) {
-    sessionsBySocket.delete(player.ws);
-    player.ws.close();
+  if (player.ws !== ws) {
+    leaveRoom(ws);
+    if (player.ws) {
+      sessionsBySocket.delete(player.ws);
+      send(player.ws, { type: 'SEAT_TAKEN_OVER', roomId: room.id });
+      player.ws.close();
+    }
   }
   clearTimeout(player.disconnectTimer);
   player.disconnectTimer = null;
@@ -361,6 +367,69 @@ function handleReconnect(ws, token) {
     playerId: player.id,
     roomState: getPublicRoomState(room),
   });
+}
+
+/** 驗大廳票證；無效時回 LOBBY_TICKET_INVALID 並回傳 null。 */
+async function verifyTicketOrReject(ws, lobbyTicket) {
+  try {
+    return await lobby.verify(lobbyTicket);
+  } catch (err) {
+    if (!(err instanceof TicketError)) console.error('[LOBBY] Ticket verification failed:', err);
+    sendError(ws, 'LOBBY_TICKET_INVALID', err instanceof TicketError ? err.message : '無法驗證大廳帳號');
+    return null;
+  }
+}
+
+/**
+ * RECONNECT：帶 reconnectToken 找回本分頁的座位；帶 lobbyTicket 以大廳帳號找回座位。
+ * 帳號座位仍連在別的連線上時，要 takeover: true 才接手。
+ */
+async function handleReconnect(ws, payload) {
+  const { reconnectToken, lobbyTicket, takeover } = payload ?? {};
+
+  if (lobbyTicket === undefined || lobbyTicket === null) {
+    const session = typeof reconnectToken === 'string' ? sessionsByToken.get(reconnectToken) : undefined;
+    const room = session && rooms.get(session.roomId);
+    if (!session || !room) {
+      sendError(ws, 'RECONNECT_FAILED', 'Seat is no longer available');
+      return;
+    }
+    resumeSeat(ws, session, room);
+    return;
+  }
+
+  const account = await verifyTicketOrReject(ws, lobbyTicket);
+  if (!account) return;
+
+  const session = seatsByAccount.get(account.id);
+  const room = session && rooms.get(session.roomId);
+  if (!session || !room) {
+    sendError(ws, 'NO_ACCOUNT_SEAT', '這個帳號目前沒有座位');
+    return;
+  }
+  const { player } = session;
+  if (player.ws && player.ws !== ws && takeover !== true) {
+    sendError(ws, 'ACCOUNT_SEATED_ELSEWHERE', '這個帳號正在其他分頁或裝置對戰', { roomId: room.id });
+    return;
+  }
+  resumeSeat(ws, session, room);
+}
+
+/**
+ * 同一帳號已有座位時：同一連線照舊換房；座位所在房間已結束就釋出舊座位；
+ * 其餘一律拒絕。回傳要釋出的舊座位，或 'reject'。
+ */
+function existingAccountSeat(ws, account) {
+  const seated = seatsByAccount.get(account.id);
+  if (!seated || seated.player.ws === ws) return null;
+  const room = rooms.get(seated.roomId);
+  if (!room) {
+    seatsByAccount.delete(account.id);
+    return null;
+  }
+  if (room.status === 'finished') return { room, player: seated.player };
+  sendError(ws, 'ACCOUNT_ALREADY_SEATED', '這個帳號已經在房間裡', { roomId: room.id });
+  return 'reject';
 }
 
 // ============================================
@@ -560,14 +629,12 @@ async function handleJoinGame(ws, payload) {
 
   let account = null;
   if (lobbyTicket !== undefined && lobbyTicket !== null) {
-    try {
-      account = await lobby.verify(lobbyTicket);
-    } catch (err) {
-      if (!(err instanceof TicketError)) console.error('[LOBBY] Ticket verification failed:', err);
-      sendError(ws, 'LOBBY_TICKET_INVALID', err instanceof TicketError ? err.message : '無法驗證大廳帳號');
-      return;
-    }
+    account = await verifyTicketOrReject(ws, lobbyTicket);
+    if (!account) return;
   }
+
+  const staleSeat = account ? existingAccountSeat(ws, account) : null;
+  if (staleSeat === 'reject') return;
 
   const target = typeof roomId === 'string' && roomId.trim() !== ''
     ? rooms.get(roomId.trim().toUpperCase())
@@ -587,6 +654,11 @@ async function handleJoinGame(ws, payload) {
     return;
   }
 
+  if (staleSeat) {
+    const oldWs = staleSeat.player.ws;
+    send(oldWs, { type: 'SEAT_TAKEN_OVER', roomId: staleSeat.room.id });
+    removePlayer(staleSeat.room, staleSeat.player);
+  }
   leaveRoom(ws);
 
   const player = {
@@ -624,7 +696,10 @@ function handleMessage(ws, message) {
       break;
 
     case 'RECONNECT':
-      handleReconnect(ws, payload?.reconnectToken);
+      handleReconnect(ws, payload).catch((err) => {
+        console.error('[WS] Failed to reconnect:', err);
+        sendError(ws, 'INTERNAL_ERROR', 'Internal server error');
+      });
       break;
 
     case 'FLIP_CARD': {

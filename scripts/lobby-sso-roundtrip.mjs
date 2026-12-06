@@ -1,4 +1,5 @@
-// 大廳統一帳號 round-trip：大廳登入 → 進記憶翻牌線上模式 → 伺服器驗票入座 → 對手加入開局 → 竄改票證被拒 → 登出。
+// 大廳統一帳號 round-trip：大廳登入 → 進記憶翻牌線上模式 → 伺服器驗票入座 → 對手加入開局
+// → 同帳號第二分頁被擋、接手、關掉重開自動回座 → 竄改票證被拒 → 登出後以訪客入座。
 // 用法：LOBBY=http://localhost:8787 GAME=http://localhost:5294/memory-battle/ SERVER=http://localhost:3104 SHOT_DIR=docs/screenshots/lobby-sso node scripts/lobby-sso-roundtrip.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,6 +26,8 @@ let page = await context.newPage();
 const shot = (file, p = page) => p.screenshot({ path: join(SHOT_DIR, file) });
 const status = () => page.getByTestId('lobby-account').getAttribute('data-status');
 const waitStatus = (s, p = page) => p.waitForSelector(`[data-testid="lobby-account"][data-status="${s}"]`, { timeout: 15000 });
+const waitError = (code, p) => p.waitForSelector(`[data-testid="online-error"][data-code="${code}"]`, { timeout: 15000 });
+const board = (p) => p.locator('[data-card-id]').first();
 
 try {
   // 1. 訪客進線上模式
@@ -82,10 +85,55 @@ try {
   await guest.getByLabel('房間代碼').fill(code);
   await guest.locator('form').getByRole('button', { name: '加入房間' }).click();
   await Promise.all([page, guest].map((p) => p.locator('[data-card-id]').first().waitFor({ timeout: 15000 })));
+  await page.waitForTimeout(1000); // 等翻牌進場動畫結束再截圖
   await shot('07-match-started.png');
   await shot('08-guest-view.png', guest);
   const guestBoard = await guest.locator('body').innerText();
   check('訪客加入後開局，對手看到帳號名稱', guestBoard.includes(account.name), `訪客畫面含「${account.name}」`);
+
+  // 6a. 同帳號開第二個分頁：自動問伺服器有沒有座位 → 座位仍連在第一個分頁，不自動搶走
+  const tab2 = await context.newPage();
+  await tab2.goto(ONLINE);
+  await waitStatus('verified', tab2);
+  await waitError('ACCOUNT_SEATED_ELSEWHERE', tab2);
+  await shot('13-second-tab-seated-elsewhere.png', tab2);
+  const elsewhereText = await tab2.getByTestId('online-error').innerText();
+  check('第二分頁提示帳號正在別處對戰', elsewhereText.includes(code) && (await tab2.getByTestId('resume-seat').count()) === 1, elsewhereText.replace(/\s+/g, ' '));
+
+  // 6b. 第二分頁硬要再建房 → 伺服器拒絕（一個帳號只坐一席）
+  await tab2.getByRole('button', { name: '創建房間' }).click();
+  await tab2.locator('form').getByRole('button', { name: '創建房間' }).click();
+  await waitError('ACCOUNT_ALREADY_SEATED', tab2);
+  await shot('14-second-tab-create-rejected.png', tab2);
+  check('同帳號第二分頁不能再入座', (await tab2.getByTestId('room-code').count()) === 0, (await tab2.getByTestId('online-error').innerText()).replace(/\s+/g, ' '));
+
+  // 6c. 按「在這裡繼續對局」→ 第二分頁接手同一席，第一分頁收到 SEAT_TAKEN_OVER
+  await tab2.getByTestId('resume-seat').click();
+  await board(tab2).waitFor({ timeout: 15000 });
+  await waitError('SEAT_TAKEN_OVER', page);
+  await page.waitForTimeout(1000); // 等翻牌進場動畫結束再截圖
+  await shot('15-takeover-resumed.png', tab2);
+  await shot('16-old-tab-taken-over.png');
+  const tab2Footer = await tab2.locator('body').innerText();
+  check('接手後回到同一房間', tab2Footer.includes(`房間：${code}`), `第二分頁顯示「房間：${code}」`);
+  check('舊分頁被告知座位已移走', (await page.locator('[data-card-id]').count()) === 0, (await page.getByTestId('online-error').innerText()).replace(/\s+/g, ' '));
+
+  // 6d. 關掉正在對戰的分頁，再開新分頁 → 對手看到斷線，新分頁自動以帳號找回座位
+  await tab2.close();
+  await guest.getByTestId('opponent-offline').waitFor({ timeout: 15000 });
+  const tab3 = await context.newPage();
+  await tab3.goto(ONLINE);
+  await board(tab3).waitFor({ timeout: 15000 });
+  await guest.getByTestId('opponent-offline').waitFor({ state: 'detached', timeout: 15000 });
+  await page.waitForTimeout(1000); // 等翻牌進場動畫結束再截圖
+  await shot('17-reopen-auto-resumed.png', tab3);
+  await shot('18-guest-sees-reconnected.png', guest);
+  check('關掉重開自動回到原座位', (await tab3.locator('body').innerText()).includes(`房間：${code}`), `新分頁沒有 reconnect token，以大廳帳號回到房間 ${code}`);
+  check('對手看到帳號玩家重新連線', (await guest.getByTestId('opponent-offline').count()) === 0, '訪客畫面的「對手斷線」提示消失');
+
+  // 離開對局，讓後面的步驟從沒有座位開始
+  await tab3.getByRole('button', { name: '離開遊戲' }).click();
+  await tab3.close();
   await guestContext.close();
 
   // 7. 負向：沒票、竄改、別款遊戲的票證都被拒
@@ -140,6 +188,17 @@ try {
   await shot('11-lobby-signed-out.png');
   const after = await page.evaluate(async () => (await fetch('/api/session')).json());
   check('大廳 session 已清除', after.user === null, `GET /api/session → user=${JSON.stringify(after.user)}`);
+
+  // 10. 登出後以訪客建房：不帶票證，座位沒有「✓ 大廳帳號」
+  await page.goto(ONLINE);
+  await waitStatus('guest');
+  await page.getByRole('button', { name: '創建房間' }).click();
+  await page.getByPlaceholder('輸入名字...').fill('登出後訪客');
+  await page.locator('form').getByRole('button', { name: '創建房間' }).click();
+  await page.getByTestId('room-code').waitFor({ timeout: 15000 });
+  await shot('19-guest-join-after-logout.png');
+  const guestSeat = await page.locator('body').innerText();
+  check('登出後以訪客入座', guestSeat.includes('登出後訪客') && (await page.getByTestId('seat-verified').count()) === 0, '座位顯示「登出後訪客」，沒有「✓ 大廳帳號」');
 } finally {
   writeFileSync(join(SHOT_DIR, 'results.json'), `${JSON.stringify({ lobby: LOBBY, game: GAME, server: SERVER, email: account.email, results }, null, 2)}\n`);
   await browser.close();

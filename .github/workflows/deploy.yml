@@ -38,6 +38,8 @@ jobs:
         run: npm run build
         env:
           VITE_WS_URL: ${{ vars.VITE_WS_URL }}
+          VITE_BASE: ${{ vars.VITE_BASE }}
+          VITE_LOBBY_ORIGIN: ${{ vars.VITE_LOBBY_ORIGIN }}
         
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5

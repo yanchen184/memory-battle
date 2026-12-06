@@ -16,7 +16,12 @@ const ERROR_TEXT: Partial<Record<ServerErrorCode, string>> = {
   ROOM_FULL: '房間已滿或已開局',
   INVALID_GRID_SIZE: '棋盤大小不正確',
   RECONNECT_FAILED: '原本的對局已結束，請重新開房',
+  ACCOUNT_ALREADY_SEATED: '這個大廳帳號已經坐在其他房間',
+  ACCOUNT_SEATED_ELSEWHERE: '這個大廳帳號正在其他分頁或裝置對戰',
 };
+
+/** 這些錯誤代表帳號還有座位，可以在這個分頁接手 */
+const RESUMABLE: ServerErrorCode[] = ['ACCOUNT_ALREADY_SEATED', 'ACCOUNT_SEATED_ELSEWHERE', 'SEAT_TAKEN_OVER'];
 
 interface OnlineLobbyProps {
   connectionState: ConnectionState;
@@ -25,6 +30,8 @@ interface OnlineLobbyProps {
   onBack: () => void;
   /** 大廳帳號；已驗證時以帳號名稱入座，不顯示自填名字。 */
   lobby?: LobbyAccountControls;
+  /** 以大廳帳號在這個分頁接手原本的座位 */
+  onResumeSeat?: () => void;
 }
 
 function connectionLabel({ isConfigured, isConnected, isConnecting }: ConnectionState) {
@@ -33,7 +40,7 @@ function connectionLabel({ isConfigured, isConnected, isConnecting }: Connection
   return isConnecting ? 'CONNECTING' as const : 'RECONNECTING' as const;
 }
 
-export function OnlineLobby({ connectionState, lastError, onJoinGame, onBack, lobby }: OnlineLobbyProps) {
+export function OnlineLobby({ connectionState, lastError, onJoinGame, onBack, lobby, onResumeSeat }: OnlineLobbyProps) {
   const [mode, setMode] = useState<'select' | 'create' | 'join'>('select');
   const [playerName, setPlayerName] = useState('');
   const [roomCode, setRoomCode] = useState('');
@@ -54,11 +61,23 @@ export function OnlineLobby({ connectionState, lastError, onJoinGame, onBack, lo
     if (canSend && code) onJoinGame({ playerName: name, avatar: AVATAR, roomId: code });
   };
 
+  const canResume = Boolean(lastError && onResumeSeat && RESUMABLE.includes(lastError.code));
   const errorBanner = lastError && (
-    <p role="alert" className="mb-4 px-4 py-3 text-sm font-bold text-center"
+    <div role="alert" data-testid="online-error" data-code={lastError.code}
+      className="mb-4 px-4 py-3 text-sm font-bold text-center"
       style={{ background: '#ff6b9d', border: '3px solid var(--border-color)' }}>
-      {ERROR_TEXT[lastError.code] ?? lastError.message}
-    </p>
+      <p>
+        {ERROR_TEXT[lastError.code] ?? lastError.message}
+        {lastError.roomId && <span className="block font-mono text-xs mt-1">房間 {lastError.roomId}</span>}
+      </p>
+      {canResume && (
+        <button type="button" onClick={onResumeSeat} disabled={!canSend} data-testid="resume-seat"
+          className="pixel-button mt-3 px-4 py-2 text-sm font-bold disabled:opacity-50"
+          style={{ background: '#ffd166' }}>
+          在這裡繼續對局
+        </button>
+      )}
+    </div>
   );
 
   const header = (title: string, color: string) => (
