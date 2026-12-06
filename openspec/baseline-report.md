@@ -44,7 +44,7 @@ Hub 的 Railway 開關機排程已停用，2026-04-22 至 04-25 查到的 8 次�
 |---|---|
 | OpenSpec 嚴格驗證 | ✅ 5 份通過 |
 | `npx tsc -b` | ✅ 0 錯誤 |
-| `npm test` | ✅ 44 條通過（vitest 4.1.12） |
+| `npm test` | ✅ 47 條通過（vitest 4.1.12） |
 | `npm run test:e2e` | ✅ 6 條通過（HEAD 正式建置 + 本機 server，含手機 390×844、像素字型載入 UI-6） |
 | `npm run build` | ✅ 成功，無警告；Google Fonts `@import` 移到 `src/index.css` 第一行，建置後 CSS 以它開頭 |
 | `npm run lint -- --max-warnings=0` | ✅ 0 錯誤、0 警告：原本 3 個 `react-hooks/exhaustive-deps` 警告（Lobby、Timer、VictoryScreen 在 cleanup 讀 `ref.current`）改成在 effect 內先存成區域變數 |
@@ -90,7 +90,7 @@ Hub 讀的是 `yanchen184/love-letter-server` 的 `master`（`aeb2566`）。GitH
 | 對手斷線提示 | 收 `PLAYER_DISCONNECTED` | 會送 | 不送 |
 | 未翻牌面 | 只需翻開的牌 | 隱藏 | `getPublicState()` 每張牌都送 `symbol`、`symbolId` |
 
-結論：前端不設 `VITE_WS_URL` 時會連 Hub，即使 Hub 恢復，房號加入、重新整理回座位與離線提示都不會運作，牌面也會外洩。
+結論：本 PR 之前，前端不設 `VITE_WS_URL` 時會連 Hub，即使 Hub 恢復，房號加入、重新整理回座位與離線提示都不會運作，牌面也會外洩。
 
 ### 正式環境現況（2026-12-06 唯讀 GET）
 
@@ -103,7 +103,7 @@ Hub 讀的是 `yanchen184/love-letter-server` 的 `master`（`aeb2566`）。GitH
 ### 建議
 
 1. 正式後端用 repo 內 `server/`，步驟見 `RAILWAY-DEPLOY.md`。原本 `/health` 開在 `PORT+1`，Railway 對外只轉 `$PORT`，健康檢查會失敗；本 PR 改成 WebSocket 與 `/health` 共用 `PORT`，`railway.json` 加 `healthcheckPath`。
-2. 拿到網址後，在 GitHub repo 設 Actions 變數 `VITE_WS_URL`。本 PR 已在 `deploy.yml` 的 Build 步驟加 `env: VITE_WS_URL: ${{ vars.VITE_WS_URL }}`；變數沒設時建置結果與原本相同（連 Hub）。
+2. 拿到網址後，在 GitHub repo 設 Actions 變數 `VITE_WS_URL`。本 PR 已在 `deploy.yml` 的 Build 步驟加 `env: VITE_WS_URL: ${{ vars.VITE_WS_URL }}`；變數沒設時線上模式停用（大廳顯示「線上模式尚未開放」，不建立連線），本地與 AI 模式照常，`deploy.yml` 另印出 warning。
 3. Pages 站台目前查不到（API 404）；合併前先到 repo Settings → Pages 確認來源設為 GitHub Actions。
 4. `memory-battle-server` repo 不再維護，或改成同步本 repo 的 `server/`；不要部署它現在的版本。
 
@@ -140,6 +140,6 @@ E2E 會以 `VITE_WS_URL=ws://localhost:3102` 建置到 `dist/e2e`，並在 3102 
 
 ## 待決
 
-1. 正式後端位址：未設 `VITE_WS_URL` 時前端仍連 Game Hub（`src/hooks/useWebSocket.ts:10-13`），協定不相容（見上表）。是否照「建議」部署 repo 內 server 並設定 `VITE_WS_URL`。
+1. 正式後端位址：未設 `VITE_WS_URL` 時線上模式停用（不再連協定不相容的 Game Hub）。是否照「建議」部署 repo 內 server 並設定 `VITE_WS_URL`。
 2. 是否合併並重新部署。合併到 `master` 會觸發 GitHub Pages 部署。
 3. 像素字型：修正 `@import` 後英數字改用 Press Start 2P（原設計），中文仍是系統字型；這是全站可見的字型變化。

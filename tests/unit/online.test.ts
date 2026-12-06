@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RoomCard, RoomState } from '../../src/hooks/useWebSocket'
-import { buildOnlineRecord, toBoardCards, toSeatPlayers } from '../../src/utils/online'
+import { buildOnlineRecord, DEV_WS_URL, resolveWsUrl, toBoardCards, toSeatPlayers } from '../../src/utils/online'
 
 const card = (id: number, symbolId: number | null, matchedBy: number | null): RoomCard => ({
   id, symbolId, symbol: symbolId === null ? null : `S${symbolId}`,
@@ -57,5 +57,18 @@ describe('線上房間轉換', () => {
     expect(buildOnlineRecord(room({ status: 'playing' }), 0)).toBeUndefined()
     expect(buildOnlineRecord(room({ endedAt: null }), 0)).toBeUndefined()
     expect(buildOnlineRecord(room(), 2)).toBeUndefined()
+  })
+})
+
+describe('線上後端位址', () => {
+  it('ONL-6 有設 VITE_WS_URL 時一律使用它（去掉前後空白）', () => {
+    expect(resolveWsUrl(' wss://example.test/ws/memory-battle ', false)).toBe('wss://example.test/ws/memory-battle')
+    expect(resolveWsUrl('ws://localhost:3102', true)).toBe('ws://localhost:3102')
+  })
+
+  it('ONL-7 未設定時開發模式連本機 server，正式建置不連任何後端', () => {
+    expect(resolveWsUrl(undefined, true)).toBe(DEV_WS_URL)
+    expect(resolveWsUrl(undefined, false)).toBeNull()
+    expect(resolveWsUrl('   ', false)).toBeNull()
   })
 })

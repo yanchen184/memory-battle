@@ -30,6 +30,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
         
+      - name: Warn when online backend is not configured
+        if: ${{ vars.VITE_WS_URL == '' }}
+        run: echo "::warning title=VITE_WS_URL not set::Online mode is disabled in this build; local and AI modes still work."
+
       - name: Build
         run: npm run build
         env:

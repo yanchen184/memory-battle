@@ -23,7 +23,8 @@ interface OnlineLobbyProps {
   onBack: () => void;
 }
 
-function connectionLabel({ isConnected, isConnecting }: ConnectionState) {
+function connectionLabel({ isConfigured, isConnected, isConnecting }: ConnectionState) {
+  if (!isConfigured) return 'DISCONNECTED' as const;
   if (isConnected) return 'CONNECTED' as const;
   return isConnecting ? 'CONNECTING' as const : 'RECONNECTING' as const;
 }
@@ -34,6 +35,7 @@ export function OnlineLobby({ connectionState, lastError, onJoinGame, onBack }: 
   const [roomCode, setRoomCode] = useState('');
   const [gridSize, setGridSize] = useState<GridSize>('4x4');
   const canSend = connectionState.isConnected;
+  const waitingText = connectionState.isConfigured ? '連線中…' : '線上模式未開放';
   const name = playerName.trim() || '玩家';
 
   const handleCreate = (e: FormEvent) => {
@@ -109,7 +111,7 @@ export function OnlineLobby({ connectionState, lastError, onJoinGame, onBack }: 
           <button type="submit" disabled={!canSend}
             className="pixel-button w-full py-4 font-bold text-lg disabled:opacity-50"
             style={{ background: '#6bcf7f' }}>
-            {canSend ? '創建房間' : '連線中…'}
+            {canSend ? '創建房間' : waitingText}
           </button>
           {backButton(() => setMode('select'), '← 返回')}
         </form>
@@ -137,7 +139,7 @@ export function OnlineLobby({ connectionState, lastError, onJoinGame, onBack }: 
           <button type="submit" disabled={!canSend || !roomCode.trim()}
             className="pixel-button w-full py-4 font-bold text-lg disabled:opacity-50"
             style={{ background: '#ff6b9d' }}>
-            {canSend ? '加入房間' : '連線中…'}
+            {canSend ? '加入房間' : waitingText}
           </button>
           {backButton(() => setMode('select'), '← 返回')}
         </form>

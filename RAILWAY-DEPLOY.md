@@ -15,9 +15,9 @@
 | `server/package.json` | `npm start` = `node index.js`，依賴只有 `ws` |
 | `server/Procfile` | `web: node index.js` |
 | `server/railway.json` | NIXPACKS、`numReplicas: 1`、`healthcheckPath: /health` |
-| `.github/workflows/deploy.yml` | push master → Node 20 → `npm ci` → `npm run build`（帶 `VITE_WS_URL: ${{ vars.VITE_WS_URL }}`）→ Pages |
+| `.github/workflows/deploy.yml` | push master → Node 20 → `npm ci` → `npm run build`（帶 `VITE_WS_URL: ${{ vars.VITE_WS_URL }}`，變數沒設時印 warning）→ Pages |
 | `.github/workflows/ci.yml` | PR 與 push master：Node 20 → lint（不准有警告）→ build → 單元 → E2E |
-| `src/hooks/useWebSocket.ts:10-13` | `VITE_WS_URL` 有值就用；沒有值時，開發模式連 `ws://localhost:3001`，正式建置連 Game Hub（協定不相容，見 `openspec/baseline-report.md`） |
+| `src/utils/online.ts` 的 `resolveWsUrl` | `VITE_WS_URL` 有值就用；沒有值時，開發模式連 `ws://localhost:3001`，正式建置不連線，線上大廳顯示「線上模式尚未開放」 |
 
 `numReplicas` 必須維持 1：房間與重連座位都存在記憶體，開多台的話，兩個玩家可能連到不同台。
 
@@ -39,6 +39,8 @@ curl -s localhost:8080/health
 兩個 `ws` 客戶端連到 `ws://localhost:8080/ws/memory-battle`，各送一次 `JOIN_GAME`：雙方都收到 `GAME_STARTED`，16 張牌都沒有送出牌面；此時 `/health` 回 `rooms: 1, connections: 2`。
 
 前端正式建置連本機 server 的完整流程由 `npm run test:e2e` 驗證：它以 `VITE_WS_URL=ws://localhost:3102` 建置，再玩到結算。
+
+不設 `VITE_WS_URL` 的正式建置（等同還沒做步驟 5 就合併）：`npx vite build --outDir dist/prod-nows` 後 bundle 內沒有 `love-letter` 字串；`npx vite preview --outDir dist/prod-nows` 打開 `#/online`，頁面沒有建立 WebSocket，建立／加入房間按鈕停用。
 
 ## 上線步驟（待尊上核准）
 

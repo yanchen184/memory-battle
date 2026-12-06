@@ -8,6 +8,15 @@ import { buildGameRecord, type NewGameRecord } from './gameHistory';
 
 const GRID_SIZES: readonly GridSize[] = ['4x4', '4x6', '6x6'];
 
+export const DEV_WS_URL = 'ws://localhost:3001';
+
+/** 建置時設定的 VITE_WS_URL 優先；未設定時開發模式連本機 server，正式建置回傳 null（線上模式不開放）。 */
+export function resolveWsUrl(configured: string | undefined, isDev: boolean): string | null {
+  const url = configured?.trim();
+  if (url) return url;
+  return isDev ? DEV_WS_URL : null;
+}
+
 export function isGridSize(value: string): value is GridSize {
   return (GRID_SIZES as readonly string[]).includes(value);
 }

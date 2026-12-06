@@ -38,6 +38,10 @@ server SHALL 以數值處理環境變數 PORT，WebSocket 與 HTTP `GET /health`
 - **WHEN** 以 `VITE_WS_URL=ws://localhost:3102` 建置並連到本機 server
 - **THEN** 線上對戰可玩到結算
 
+#### Scenario: 正式建置未設 VITE_WS_URL（ONL-7、ONL-8）
+- **WHEN** 正式建置時沒有設定 `VITE_WS_URL`
+- **THEN** 前端不建立任何 WebSocket 連線，線上大廳顯示「線上模式尚未開放」且建立、加入房間按鈕停用；本地與 AI 模式不受影響
+
 ## Evidence and limits
 
 | 條件 | 證據 | 狀態 |
@@ -45,7 +49,9 @@ server SHALL 以數值處理環境變數 PORT，WebSocket 與 HTTP `GET /health`
 | 正式建置 | `npm run build` | 通過 |
 | UI-1、UI-4 | `tests/e2e/game.spec.ts` | 通過 |
 | SRV-9 | `tests/unit/server.test.ts` | 通過 |
+| ONL-6、ONL-7 | `tests/unit/online.test.ts` | 通過 |
+| ONL-8 | `tests/unit/online-lobby.test.tsx` | 通過 |
 | 部署條件 | `.github/workflows/deploy.yml` | 只讀設定，未觸發 |
 
 - 選用 repo 內 server 的依據見 `openspec/baseline-report.md`。
-- 未設 `VITE_WS_URL` 的正式建置仍連到 Game Hub（`src/hooks/useWebSocket.ts:10-13`）；正式後端位址與部署待決，本分支未變更。
+- 未設 `VITE_WS_URL` 的正式建置不再連 Game Hub，改為停用線上模式（`src/utils/online.ts` 的 `resolveWsUrl`）。正式後端位址與部署待決。

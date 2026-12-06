@@ -6,11 +6,10 @@
 
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { soundManager } from '../utils/sound';
+import { resolveWsUrl } from '../utils/online';
 
-const WS_URL: string = import.meta.env.VITE_WS_URL ||
-  (import.meta.env.DEV
-    ? 'ws://localhost:3001'
-    : 'wss://love-letter-server-production.up.railway.app/ws/memory-battle/auto');
+const WS_URL = resolveWsUrl(import.meta.env.VITE_WS_URL, import.meta.env.DEV);
+export const ONLINE_UNCONFIGURED_MESSAGE = '線上模式尚未開放：這個版本建置時沒有設定對戰伺服器';
 
 const RECONNECT_TOKEN_KEY = 'memory-battle-reconnect-token';
 const RETRY_DELAY_MS = 3000;
@@ -75,6 +74,7 @@ type ServerMessage =
   | { type: 'ERROR'; code: ServerErrorCode; message: string };
 
 export interface ConnectionState {
+  isConfigured: boolean;
   isConnected: boolean;
   isConnecting: boolean;
   error: string | null;
@@ -131,11 +131,9 @@ export function useWebSocket(): UseWebSocketReturn {
   const pingIntervalRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const mountedRef = useRef(true);
 
-  const [connectionState, setConnectionState] = useState<ConnectionState>({
-    isConnected: false,
-    isConnecting: true,
-    error: null,
-  });
+  const [connectionState, setConnectionState] = useState<ConnectionState>(() => (WS_URL
+    ? { isConfigured: true, isConnected: false, isConnecting: true, error: null }
+    : { isConfigured: false, isConnected: false, isConnecting: false, error: ONLINE_UNCONFIGURED_MESSAGE }));
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [playerIndex, setPlayerIndex] = useState<number | null>(null);
@@ -229,6 +227,8 @@ export function useWebSocket(): UseWebSocketReturn {
 
   useEffect(() => {
     mountedRef.current = true;
+    const url = WS_URL;
+    if (!url) return;
 
     const connect = () => {
       if (!mountedRef.current) return;
@@ -237,9 +237,9 @@ export function useWebSocket(): UseWebSocketReturn {
 
       clearTimeout(reconnectTimeoutRef.current);
       clearInterval(pingIntervalRef.current);
-      setConnectionState({ isConnected: false, isConnecting: true, error: null });
+      setConnectionState({ isConfigured: true, isConnected: false, isConnecting: true, error: null });
 
-      const ws = new WebSocket(WS_URL);
+      const ws = new WebSocket(url);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -247,7 +247,7 @@ export function useWebSocket(): UseWebSocketReturn {
           ws.close();
           return;
         }
-        setConnectionState({ isConnected: true, isConnecting: false, error: null });
+        setConnectionState({ isConfigured: true, isConnected: true, isConnecting: false, error: null });
 
         const token = readToken();
         if (token) {
@@ -273,7 +273,7 @@ export function useWebSocket(): UseWebSocketReturn {
       ws.onclose = () => {
         if (!mountedRef.current || wsRef.current !== ws) return;
         clearInterval(pingIntervalRef.current);
-        setConnectionState({ isConnected: false, isConnecting: false, error: '連線中斷，重新連線中…' });
+        setConnectionState({ isConfigured: true, isConnected: false, isConnecting: false, error: '連線中斷，重新連線中…' });
         reconnectTimeoutRef.current = setTimeout(connect, RETRY_DELAY_MS);
       };
     };
