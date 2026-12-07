@@ -17,7 +17,7 @@
 | `worker/index.js` | 正式環境入口：Worker 轉送 + Durable Object `GameHub` |
 | `server/index.js` | Node 版（`ws`），本機開發、單元測試與 E2E 使用 |
 | `wrangler.toml` | Worker 名稱、custom domain、assets、Durable Object 綁定、`LOBBY_ORIGIN` |
-| `.github/workflows/deploy.yml` | push master → Node 20 → `npm ci` → 建置 → `wrangler deploy` → `/health` 冒煙測試 |
+| `.github/workflows/deploy.yml` | push master → Node 22 → `npm ci` → 建置 → `wrangler deploy` → `/health` 冒煙測試 |
 
 ## 設定對照
 
