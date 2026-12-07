@@ -18,19 +18,19 @@ interface CollectedCardsProps {
  */
 function CollectedCardsComponent({ player, playerNumber }: CollectedCardsProps) {
   const playerColor = playerNumber === 1 ? PLAYER_COLORS.PLAYER_1 : PLAYER_COLORS.PLAYER_2;
-  const collectedCards = player.collectedCards || [];
+  const collectedCards = player.collectedCards;
   const isPlayer1 = playerNumber === 1;
 
-  // Calculate stack positions for depth effect
   const stackedCards = useMemo(() => {
-    return collectedCards.map((card, index) => ({
+    return (collectedCards ?? []).map((card, index) => ({
       ...card,
       zIndex: index,
-      offset: index * 3, // 3px offset per card
+      offset: index * 3,
+      rotation: ((index * 7) % 5) - 2,
     }));
   }, [collectedCards]);
 
-  if (collectedCards.length === 0) {
+  if (stackedCards.length === 0) {
     return (
       <div className={`collected-cards-empty flex items-center justify-center p-2 rounded-lg border-2 border-dashed ${isPlayer1 ? 'ml-auto' : 'mr-auto'}`}
         style={{
@@ -64,7 +64,7 @@ function CollectedCardsComponent({ player, playerNumber }: CollectedCardsProps) 
               right: isPlayer1 ? `${card.offset}px` : 'auto',
               top: 0,
               zIndex: card.zIndex,
-              transform: `rotate(${(Math.random() - 0.5) * 4}deg)`, // Slight random rotation
+              transform: `rotate(${card.rotation}deg)`,
             }}
           >
             <div
@@ -90,7 +90,7 @@ function CollectedCardsComponent({ player, playerNumber }: CollectedCardsProps) 
           minWidth: '24px',
         }}
       >
-        ×{collectedCards.length}
+        ×{stackedCards.length}
       </div>
     </div>
   );

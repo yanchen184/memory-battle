@@ -1,0 +1,93 @@
+/**
+ * MatchView - 對局畫面：上方對手、中間棋盤、下方本機玩家
+ */
+
+import type { ReactNode } from 'react';
+import { GameBoard } from './GameBoard';
+import { PlayerInfo } from './PlayerInfo';
+import { ScoreBoard } from './ScoreBoard';
+import { Timer } from './Timer';
+import { VictoryScreen } from './VictoryScreen';
+import { FlyingCardEffect } from './FlyingCardEffect';
+import { useFlyingCards } from '../hooks/useFlyingCards';
+import { GAME_CONFIG } from '../utils/constants';
+import type { CardData, Player, VictoryData } from '../types';
+
+export interface SeatView {
+  player: Player;
+  playerNumber: 1 | 2;
+  isCurrentTurn: boolean;
+  label?: string;
+}
+
+interface MatchViewProps {
+  top: SeatView;
+  bottom: SeatView;
+  cards: CardData[];
+  gridCols: number;
+  boardDisabled: boolean;
+  onCardClick: (cardId: string) => void;
+  timeLeft: number;
+  /** 棋盤上方的狀態提示（回合、斷線） */
+  notice?: ReactNode;
+  footerText: string;
+  exitLabel: string;
+  onExit: () => void;
+  victoryData: VictoryData | null;
+  onPlayAgain: () => void;
+}
+
+function SeatRow({ seat }: { seat: SeatView }) {
+  return (
+    <div className="max-w-6xl mx-auto pb-[28px] flex items-center justify-between gap-2">
+      <PlayerInfo player={seat.player} isCurrentTurn={seat.isCurrentTurn} playerNumber={seat.playerNumber} />
+      {seat.label && <span className="text-xs text-[var(--text-muted)] shrink-0">{seat.label}</span>}
+    </div>
+  );
+}
+
+export function MatchView({
+  top, bottom, cards, gridCols, boardDisabled, onCardClick, timeLeft, notice,
+  footerText, exitLabel, onExit, victoryData, onPlayAgain,
+}: MatchViewProps) {
+  const { flyingCards, removeFlyingCard } = useFlyingCards(cards);
+  const [first, second] = top.playerNumber === 1 ? [top, bottom] : [bottom, top];
+
+  return (
+    <div className="game-container min-h-screen flex flex-col">
+      <header className="game-header-opponent p-3 md:p-6 border-b border-[var(--border-color)]">
+        <SeatRow seat={top} />
+      </header>
+
+      <main className="game-main flex-1 flex flex-col items-center justify-center p-3 md:p-6">
+        {notice}
+        <div className="mb-4">
+          <Timer timeLeft={timeLeft} maxTime={GAME_CONFIG.TURN_TIME_LIMIT}
+            isWarning={timeLeft <= GAME_CONFIG.TIMER_WARNING_THRESHOLD} />
+        </div>
+        <GameBoard cards={cards} onCardClick={onCardClick} disabled={boardDisabled} gridCols={gridCols} />
+        <div className="mt-4 w-full max-w-xl">
+          <ScoreBoard player1Score={first.player.score} player2Score={second.player.score}
+            player1Name={first.player.name} player2Name={second.player.name} />
+        </div>
+      </main>
+
+      <footer className="game-footer-player p-3 md:p-6 border-t border-[var(--border-color)]">
+        <SeatRow seat={bottom} />
+        <div className="mt-2 text-center">
+          <p className="text-xs text-[var(--text-muted)]">{footerText}</p>
+          <button onClick={onExit} className="mt-2 px-4 py-2 text-xs text-[var(--neon-pink)] hover:underline">
+            {exitLabel}
+          </button>
+        </div>
+      </footer>
+
+      {victoryData && <VictoryScreen victoryData={victoryData} onPlayAgain={onPlayAgain} onExit={onExit} />}
+
+      {flyingCards.map((card) => (
+        <FlyingCardEffect key={card.id} cardSymbol={card.symbol} fromPosition={card.fromPosition}
+          toPlayerNumber={card.toPlayerNumber} onComplete={() => removeFlyingCard(card.id)} />
+      ))}
+    </div>
+  );
+}

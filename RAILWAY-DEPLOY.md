@@ -1,338 +1,66 @@
-# 🚂 Memory Battle - Railway 部署指南
+# 部署方案：repo 內 server（Railway）＋ 前端（GitHub Pages）
 
-## 📋 問題診斷
-
-### ❌ 原始問題
-
-1. **WebSocket URL 不匹配**
-   - 前端指向：`ws://localhost:8089/ws/memory-battle/auto`
-   - 實際伺服器：`ws://localhost:3001`（無路徑）
-
-2. **Railway URL 錯誤**
-   - 前端指向：`love-letter-server-production.up.railway.app`
-   - 應該是：獨立的 Memory Battle 伺服器
-
-3. **路徑處理缺失**
-   - 前端期待：`/ws/memory-battle/auto`
-   - 伺服器沒有路徑處理邏輯
-
-### ✅ 已修復
-
-- ✅ 更新前端 WebSocket URL：
-  - 本地：`ws://localhost:3001`
-  - 生產：`wss://memory-battle-server-production.up.railway.app`
-
----
-
-## 🚀 Railway 部署步驟
-
-### 1️⃣ 準備伺服器代碼
-
-確認 `server/` 目錄包含：
+把 `server/` 部署成 Railway 服務，前端建置時用 `VITE_WS_URL` 指向它。**本文件是待審方案，尚未執行；寫這份文件時兩個正式網址都回 404。**
 
 ```
-server/
-├── index.js           # WebSocket 伺服器主檔案
-├── package.json       # 依賴管理
-├── railway.json       # Railway 配置
-├── Procfile           # 啟動命令
-└── .gitignore         # Git 忽略檔案
+瀏覽器 ──HTTPS──▶ GitHub Pages（dist/）
+   └────wss://<railway 網域>/ws/memory-battle──▶ Railway：server/index.js（WebSocket 與 GET /health 同一個 $PORT）
 ```
 
-### 2️⃣ 在 Railway 建立新專案
+## 現有設定
 
-#### 選項 A：使用 Railway CLI（推薦）
+| 檔案 | 內容 |
+|---|---|
+| `server/index.js` | 讀 `PORT`（預設 3001）。同一個 port 提供 WebSocket（任意路徑）和 `GET /health` |
+| `server/package.json` | `npm start` = `node index.js`，依賴只有 `ws` |
+| `server/Procfile` | `web: node index.js` |
+| `server/railway.json` | NIXPACKS、`numReplicas: 1`、`healthcheckPath: /health` |
+| `.github/workflows/deploy.yml` | push master → Node 20 → `npm ci` → `npm run build`（帶 `VITE_WS_URL: ${{ vars.VITE_WS_URL }}`，變數沒設時印 warning）→ Pages |
+| `.github/workflows/ci.yml` | PR 與 push master：Node 20 → lint（不准有警告）→ build → 單元 → E2E |
+| `src/utils/online.ts` 的 `resolveWsUrl` | `VITE_WS_URL` 有值就用；沒有值時，開發模式連 `ws://localhost:3001`，正式建置不連線，線上大廳顯示「線上模式尚未開放」 |
+
+`numReplicas` 必須維持 1：房間與重連座位都存在記憶體，開多台的話，兩個玩家可能連到不同台。
+
+## 本機驗證（已實跑，Node 20.20.2）
+
+照 Railway 的啟動方式，在 `server/` 目錄安裝並啟動：
 
 ```bash
-# 1. 安裝 Railway CLI
-npm install -g @railway/cli
-
-# 2. 登入 Railway
-railway login
-
-# 3. 切換到 server 目錄
-cd D:\frontend\memory-battle\server
-
-# 4. 初始化 Railway 專案
-railway init
-
-# 5. 部署
-railway up
+cd server
+npm ci
+PORT=8080 npm start
 ```
-
-#### 選項 B：使用 Railway Web UI
-
-1. 訪問 [railway.app](https://railway.app)
-2. 點擊 "New Project"
-3. 選擇 "Deploy from GitHub repo" 或 "Empty Project"
-4. 如果是 GitHub：
-   - 連接你的 GitHub 帳號
-   - 選擇 `memory-battle` repository
-   - **Root Directory** 設置為 `server`
-5. 如果是 Empty Project：
-   - 手動上傳 `server/` 目錄的檔案
-
-### 3️⃣ 配置環境變數（可選）
-
-在 Railway 專案設置中添加：
-
-```
-NODE_ENV=production
-```
-
-### 4️⃣ 檢查部署設定
-
-Railway 應該自動檢測到：
-- ✅ Node.js 專案
-- ✅ `package.json` 的 `start` 腳本
-- ✅ `Procfile` 的 `web` 命令
-- ✅ PORT 環境變數（Railway 自動提供）
-
-### 5️⃣ 取得部署 URL
-
-部署成功後，Railway 會提供一個 URL，例如：
-```
-https://memory-battle-server-production.up.railway.app
-```
-
-### 6️⃣ 更新前端配置
-
-如果你的 Railway URL 不是預設的，請建立 `.env` 檔案：
 
 ```bash
-# D:\frontend\memory-battle\.env
-VITE_WS_URL=wss://your-actual-railway-url.up.railway.app
+curl -s localhost:8080/health
+# {"status":"ok","version":"1.1.0","rooms":0,"connections":0}
 ```
 
----
+兩個 `ws` 客戶端連到 `ws://localhost:8080/ws/memory-battle`，各送一次 `JOIN_GAME`：雙方都收到 `GAME_STARTED`，16 張牌都沒有送出牌面；此時 `/health` 回 `rooms: 1, connections: 2`。
 
-## 🧪 測試部署
+前端正式建置連本機 server 的完整流程由 `npm run test:e2e` 驗證：它以 `VITE_WS_URL=ws://localhost:3102` 建置，再玩到結算。
 
-### 1. 檢查伺服器健康狀態
+不設 `VITE_WS_URL` 的正式建置（等同還沒做步驟 5 就合併）：`npx vite build --outDir dist/prod-nows` 後 bundle 內沒有 `love-letter` 字串；`npx vite preview --outDir dist/prod-nows` 打開 `#/online`，頁面沒有建立 WebSocket，建立／加入房間按鈕停用。
 
-```bash
-# 訪問 Health Check 端點
-curl https://your-railway-url.up.railway.app:3002
-```
+## 上線步驟（待尊上核准）
 
-預期回應：
-```
-OK - Memory Battle WebSocket Server v1.0.0
-```
+1. Railway 新建服務，來源選 `yanchen184/memory-battle`，Root Directory 設 `server`。
+2. Config-as-code 路徑設 `/server/railway.json`。Railway 讀這份設定時不會套用 Root Directory，所以要寫完整路徑（[Railway monorepo 文件](https://docs.railway.com/deployments/monorepo)）。Railway 的 IaC 參考文件把 `railway.json` 標為 Deprecated，新的設定檔是 `.railway/railway.ts`（[參考](https://docs.railway.com/infrastructure-as-code/reference)）。
+3. 不要手動設 `PORT`，由 Railway 注入。在 Networking 產生公開網域。
+4. 驗證後端：`https://<網域>/health` 回 `status: ok`。
+5. GitHub repo → Settings → Secrets and variables → Actions → Variables，新增 `VITE_WS_URL` = `wss://<網域>/ws/memory-battle`。
+6. Settings → Pages → Source 設為 GitHub Actions。寫這份文件時 `gh api repos/yanchen184/memory-battle/pages` 回 404。
+7. 合併 PR 到 `master`，觸發 `deploy.yml`。
+8. 驗證前端：打開 `https://yanchen184.github.io/memory-battle/`，在 DevTools Network 確認 WebSocket 連的是步驟 5 的網址；用兩個瀏覽器以房號加入並玩到結算。
 
-### 2. 測試 WebSocket 連線
+## 回滾
 
-使用瀏覽器開發者工具：
+| 情況 | 做法 |
+|---|---|
+| 後端有問題 | Railway 的 Deployments 頁 redeploy 前一版 |
+| 前端連錯後端 | 改 `VITE_WS_URL` 後，對 `deploy.yml` 執行 workflow_dispatch 重建 |
 
-```javascript
-// 在 Console 中執行
-const ws = new WebSocket('wss://your-railway-url.up.railway.app');
-ws.onopen = () => console.log('✅ Connected!');
-ws.onerror = (e) => console.error('❌ Error:', e);
-```
+## 不做的事
 
-### 3. 測試完整遊戲流程
-
-1. 啟動本地前端：
-   ```bash
-   cd D:\frontend\memory-battle
-   npm run dev
-   ```
-
-2. 打開瀏覽器：`http://localhost:5175`
-
-3. 選擇 "Online Battle"
-
-4. 檢查連線狀態：
-   - ✅ 應該顯示 "Connected"
-   - ✅ 可以加入房間
-   - ✅ 可以開始遊戲
-
----
-
-## 🐛 常見問題排查
-
-### 問題 1：無法連接到 Railway 伺服器
-
-**症狀：** 前端顯示 "Disconnected" 或 "Connecting..."
-
-**解決方案：**
-
-1. **檢查 Railway 部署狀態**
-   ```bash
-   railway logs
-   ```
-
-2. **檢查 WebSocket URL**
-   - 確認 `.env` 中的 `VITE_WS_URL` 正確
-   - 或檢查 `src/hooks/useWebSocket.ts` 的預設 URL
-
-3. **檢查 HTTPS/WSS 協議**
-   - Railway 必須使用 `wss://`（不是 `ws://`）
-   - 確認 URL 以 `wss://` 開頭
-
-4. **檢查防火牆/網路**
-   - 嘗試在不同網路環境測試
-   - 檢查瀏覽器開發者工具的 Network 標籤
-
-### 問題 2：伺服器啟動失敗
-
-**症狀：** Railway 顯示 "Build Failed" 或 "Crashed"
-
-**解決方案：**
-
-1. **檢查 Node.js 版本**
-   ```json
-   // package.json
-   "engines": {
-     "node": ">=18.0.0"
-   }
-   ```
-
-2. **檢查依賴安裝**
-   ```bash
-   cd server
-   npm install
-   ```
-
-3. **本地測試**
-   ```bash
-   cd server
-   PORT=3001 node index.js
-   ```
-
-4. **查看 Railway 日誌**
-   ```bash
-   railway logs --tail
-   ```
-
-### 問題 3：PORT 環境變數錯誤
-
-**症狀：** 伺服器啟動但無法訪問
-
-**解決方案：**
-
-確認 `server/index.js` 正確使用 PORT：
-```javascript
-const PORT = process.env.PORT || 3001;
-```
-
-Railway 會自動設置 `process.env.PORT`，不要硬編碼。
-
-### 問題 4：WebSocket 握手失敗
-
-**症狀：** 瀏覽器 Console 顯示 "WebSocket connection failed"
-
-**解決方案：**
-
-1. **檢查 CORS 設置**（如果有使用 HTTP server）
-
-2. **確認 WebSocket 伺服器正確初始化**
-   ```javascript
-   const wss = new WebSocketServer({ server });
-   // 或
-   const wss = new WebSocketServer({ port: PORT });
-   ```
-
-3. **檢查 Railway 的 WebSocket 支援**
-   - Railway 預設支援 WebSocket
-   - 確認沒有使用 HTTP/HTTPS 代理干擾
-
----
-
-## 📊 Railway 部署檢查清單
-
-- [ ] ✅ Git repository 已推送到 GitHub
-- [ ] ✅ `server/package.json` 有 `start` 腳本
-- [ ] ✅ `server/Procfile` 定義 `web: node index.js`
-- [ ] ✅ `server/railway.json` 配置正確
-- [ ] ✅ Railway 專案已建立
-- [ ] ✅ 部署成功（無錯誤日誌）
-- [ ] ✅ Health check 端點可訪問
-- [ ] ✅ WebSocket 連線測試成功
-- [ ] ✅ 前端 `.env` 配置正確（如果需要）
-- [ ] ✅ 線上遊戲功能正常
-
----
-
-## 🔄 更新部署
-
-### 自動部署（推薦）
-
-如果已連接 GitHub：
-```bash
-git add .
-git commit -m "Update server"
-git push origin main
-```
-
-Railway 會自動檢測並重新部署。
-
-### 手動部署
-
-```bash
-cd D:\frontend\memory-battle\server
-railway up
-```
-
----
-
-## 📝 環境變數參考
-
-### Railway 必需的環境變數
-
-| 變數 | 說明 | 範例值 |
-|------|------|--------|
-| `PORT` | Railway 自動設置 | 自動（通常 443） |
-| `NODE_ENV` | 環境標識（可選） | `production` |
-
-### 前端環境變數（可選）
-
-| 變數 | 說明 | 範例值 |
-|------|------|--------|
-| `VITE_WS_URL` | WebSocket 伺服器 URL | `wss://your-app.up.railway.app` |
-
----
-
-## 🎯 完成後的架構
-
-```
-前端（Vite）
-  ↓
-  WebSocket 連線
-  ↓
-Railway 伺服器（Memory Battle Server）
-  - Port: Railway 自動分配
-  - URL: wss://your-app.up.railway.app
-  - 功能：房間管理、遊戲邏輯、即時同步
-```
-
----
-
-## 📞 需要幫助？
-
-如果遇到問題：
-
-1. **檢查 Railway 日誌**
-   ```bash
-   railway logs --tail
-   ```
-
-2. **檢查瀏覽器 Console**
-   - 打開開發者工具（F12）
-   - 查看 Console 和 Network 標籤
-
-3. **本地測試伺服器**
-   ```bash
-   cd server
-   node index.js
-   ```
-
-4. **重新部署**
-   ```bash
-   railway redeploy
-   ```
-
----
-
-**🎉 部署成功後，你的 Memory Battle 就可以全球連線對戰了！**
+- 不部署 `yanchen184/memory-battle-server`：它的 `index.js` 是本 PR 之前的版本。
+- 不改 Game Hub（`love-letter-server`）。

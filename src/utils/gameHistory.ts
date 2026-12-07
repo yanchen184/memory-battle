@@ -1,10 +1,10 @@
 /**
  * Game History System - LocalStorage-based game records
- * @version 1.0.0
  */
 
 export interface GameRecord {
   id: string;
+  gameId?: string;
   timestamp: number;
   mode: 'local' | 'ai' | 'online';
   gridSize: '4x4' | '4x6' | '6x6';
@@ -31,6 +31,32 @@ export interface GameStats {
   totalPlayTime: number; // seconds
 }
 
+export type NewGameRecord = Omit<GameRecord, 'id' | 'timestamp'>;
+
+export interface GameRecordInput {
+  gameId: string;
+  mode: GameRecord['mode'];
+  gridSize: GameRecord['gridSize'];
+  /** 依座位順序；player1 為本機玩家 */
+  seats: [{ name: string; score: number }, { name: string; score: number }];
+  startedAt: number;
+  endedAt: number;
+}
+
+export function buildGameRecord({ gameId, mode, gridSize, seats, startedAt, endedAt }: GameRecordInput): NewGameRecord {
+  const [player1, player2] = seats;
+  const winner = player1.score === player2.score ? 'draw' : player1.score > player2.score ? 'player1' : 'player2';
+  return {
+    gameId,
+    mode,
+    gridSize,
+    player1: { name: player1.name, score: player1.score },
+    player2: { name: player2.name, score: player2.score },
+    winner,
+    duration: Math.max(0, Math.round((endedAt - startedAt) / 1000)),
+  };
+}
+
 const STORAGE_KEY = 'memory_battle_history';
 const MAX_RECORDS = 50; // Keep last 50 games
 
@@ -38,23 +64,17 @@ class GameHistoryManager {
   /**
    * 儲存遊戲記錄
    */
-  saveGame(record: Omit<GameRecord, 'id' | 'timestamp'>): void {
+  saveGame(record: NewGameRecord): void {
     const history = this.getHistory();
-    
+    if (record.gameId && history.some((g) => g.gameId === record.gameId)) return;
+
     const newRecord: GameRecord = {
       ...record,
-      id: `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
       timestamp: Date.now(),
     };
 
-    history.unshift(newRecord); // Add to beginning
-
-    // Keep only last MAX_RECORDS
-    if (history.length > MAX_RECORDS) {
-      history.splice(MAX_RECORDS);
-    }
-
-    this.saveHistory(history);
+    this.saveHistory([newRecord, ...history].slice(0, MAX_RECORDS));
   }
 
   /**

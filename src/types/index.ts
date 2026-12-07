@@ -3,6 +3,8 @@
  * @version 1.0.0
  */
 
+import type { NewGameRecord } from '../utils/gameHistory';
+
 // ============================================
 // Game State Types
 // ============================================
@@ -125,9 +127,8 @@ export interface VictoryData {
   loser: Player;
   finalScores: [number, number];
   isDraw: boolean;
-  gameMode?: 'local' | 'ai' | 'online';
-  gridSize?: GridSize;
-  duration?: number; // seconds
+  /** 要寫入戰績的紀錄；未提供則不存檔 */
+  record?: NewGameRecord;
 }
 
 // ============================================
