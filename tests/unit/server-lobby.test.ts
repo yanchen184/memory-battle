@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
@@ -22,7 +23,7 @@ const encodeJson = (v: object) => b64url(new TextEncoder().encode(JSON.stringify
 async function ticket(overrides: object = {}): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
   const head = encodeJson({ alg: 'ES256', typ: 'JWT', kid: 'test-key' })
-  const body = encodeJson({ iss: LOBBY, sub: 'u_memory', aud: 'memory', name: '尊上測試玩家帳號很長', iat: now, exp: now + 300, ...overrides })
+  const body = encodeJson({ iss: LOBBY, sub: 'u_memory', aud: 'memory', name: '尊上測試玩家帳號很長', iat: now, exp: now + 300, jti: randomUUID(), ...overrides })
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, signingKey, new TextEncoder().encode(`${head}.${body}`))
   return `${head}.${body}.${b64url(new Uint8Array(sig))}`
 }
@@ -384,5 +385,17 @@ describe('大廳帳號：以帳號斷線重連', () => {
     client.send('RECONNECT', { lobbyTicket: await ticket({ sub: newAccount() }), takeover: true })
     expect(await client.next('ERROR')).toMatchObject({ code: 'NO_ACCOUNT_SEAT' })
     expect(guest.seen('SEAT_TAKEN_OVER')).toBe(false)
+  })
+
+  it('SSO-19 票證只能用一次：/api/lobby/me 用過的票證不能再入座或再查', async () => {
+    const used = await ticket({ sub: newAccount() })
+    expect((await me(`Bearer ${used}`)).status).toBe(200)
+    const again = await me(`Bearer ${used}`)
+    expect(again.status).toBe(401)
+    expect(await again.json()).toMatchObject({ error: '票證已使用過' })
+    const client = await connect()
+    client.send('JOIN_GAME', { playerName: '', avatar: '', gridSize: '4x4', isPrivate: true, lobbyTicket: used })
+    expect(await client.next('ERROR')).toMatchObject({ code: 'LOBBY_TICKET_INVALID', message: '票證已使用過' })
+    expect(client.seen('JOINED_ROOM')).toBe(false)
   })
 })

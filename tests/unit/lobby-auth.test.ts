@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { bearerToken, jwksFetcher, TicketError, verifyTicket } from '../../server/lobby-auth.js'
+import { bearerToken, createReplayGuard, jwksFetcher, TicketError, verifyTicket } from '../../server/lobby-auth.js'
 
 const ISSUER = 'https://game.yanchen.app'
 const AUD = 'memory'
@@ -21,7 +21,8 @@ async function sign(payload: object, opts: { key?: CryptoKey; header?: object } 
   return `${head}.${body}.${b64url(new Uint8Array(sig))}`
 }
 
-const goodPayload = () => ({ iss: ISSUER, sub: 'u_123', aud: AUD, name: '尊上', iat: NOW - 10, exp: NOW + 290 })
+let jtiSeq = 0
+const goodPayload = () => ({ iss: ISSUER, sub: 'u_123', aud: AUD, name: '尊上', iat: NOW - 10, exp: NOW + 290, jti: `jti-${++jtiSeq}` })
 const options = (keys: Jwk[] = [publicJwk], now = NOW) => ({ issuer: ISSUER, audience: AUD, keys: async () => keys, nowSeconds: () => now })
 
 beforeAll(async () => {
@@ -77,6 +78,43 @@ describe('verifyTicket', () => {
     await rejects(`${'a'.repeat(4000)}.${'b'.repeat(100)}.c`, '票證格式錯誤')
     await rejects(42, '票證格式錯誤')
     await rejects(`${b64url(new TextEncoder().encode('xx'))}.e30.abc`, '票證格式錯誤')
+  })
+})
+
+describe('一次性票證（jti）', () => {
+  it('LOBBY-18 拒絕沒有 jti 的票證', async () => {
+    const payload = { ...goodPayload(), jti: undefined }
+    const err = await verifyTicket(await sign(payload), options()).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(TicketError)
+    expect((err as Error).message).toBe('票證缺少 jti')
+  })
+
+  it('LOBBY-19 同一張票證只能用一次，換一張新票證仍可用', async () => {
+    const replay = createReplayGuard(() => NOW)
+    const ticket = await sign(goodPayload())
+    await expect(verifyTicket(ticket, { ...options(), replay })).resolves.toMatchObject({ id: 'u_123' })
+    await expect(verifyTicket(ticket, { ...options(), replay })).rejects.toThrow('票證已使用過')
+    await expect(verifyTicket(await sign(goodPayload()), { ...options(), replay })).resolves.toMatchObject({ id: 'u_123' })
+  })
+
+  it('LOBBY-20 驗證失敗的票證不會用掉 jti', async () => {
+    const replay = createReplayGuard(() => NOW)
+    const payload = goodPayload()
+    await expect(verifyTicket(await sign({ ...payload, aud: 'j7' }), { ...options(), replay })).rejects.toThrow('票證不是給這款遊戲的')
+    await expect(verifyTicket(await sign(payload), { ...options(), replay })).resolves.toMatchObject({ id: 'u_123' })
+  })
+
+  it('LOBBY-21 票證過期後才把 jti 從紀錄移除', () => {
+    let now = NOW
+    const replay = createReplayGuard(() => now)
+    replay.consume('a', NOW + 10)
+    expect(replay.size()).toBe(1)
+    now = NOW + 10 + 30
+    replay.consume('b', now + 300)
+    expect(replay.size()).toBe(2)
+    now = NOW + 10 + 31
+    replay.consume('c', now + 300)
+    expect(replay.size()).toBe(2)
   })
 })
 

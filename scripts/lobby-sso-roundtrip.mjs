@@ -1,5 +1,5 @@
 // 大廳統一帳號 round-trip：大廳登入 → 進記憶翻牌線上模式 → 伺服器驗票入座 → 對手加入開局
-// → 同帳號第二分頁被擋、接手、關掉重開自動回座 → 竄改票證被拒 → 登出後以訪客入座。
+// → 同帳號第二分頁被擋、接手、關掉重開自動回座 → 打完一局 → 竄改、別款、重用票證被拒 → 登出後以訪客入座。
 // 用法：LOBBY=http://localhost:8787 GAME=http://localhost:5294/memory-battle/ SERVER=http://localhost:3104 SHOT_DIR=docs/screenshots/lobby-sso node scripts/lobby-sso-roundtrip.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,6 +28,32 @@ const status = () => page.getByTestId('lobby-account').getAttribute('data-status
 const waitStatus = (s, p = page) => p.waitForSelector(`[data-testid="lobby-account"][data-status="${s}"]`, { timeout: 15000 });
 const waitError = (code, p) => p.waitForSelector(`[data-testid="online-error"][data-code="${code}"]`, { timeout: 15000 });
 const board = (p) => p.locator('[data-card-id]').first();
+const again = (p) => p.getByRole('button', { name: '再玩一次' });
+
+// 記住翻開過的牌，輪到自己就翻牌，直到出現結算畫面（同 tests/e2e/game.spec.ts）。
+async function playToEnd(pages) {
+  const seen = new Map();
+  for (;;) {
+    for (const p of pages) {
+      if (await again(p).isVisible()) return;
+      if (!(await p.getByText('▶ 你的回合！').isVisible())) continue;
+      const shown = (await p.locator('.card-front').allInnerTexts()).map((t) => t.trim());
+      shown.forEach((t, i) => { if (t && t !== '...') seen.set(i, t); });
+      const hidden = shown.flatMap((t, i) => (t ? [] : [i]));
+      const single = shown.findIndex((t) => t && shown.filter((x) => x === t).length === 1);
+      const mate = hidden.find((i) => i !== single && seen.get(i) === shown[single]);
+      const known = hidden.find((i) => seen.has(i) && hidden.some((j) => j !== i && seen.get(j) === seen.get(i)));
+      const unseen = hidden.find((i) => !seen.has(i));
+      const pick = single >= 0 ? (mate ?? unseen) : (known ?? unseen);
+      if (pick !== undefined) {
+        await p.locator('[data-card-id]').nth(pick).click({ timeout: 3000 }).catch(async (error) => {
+          if (!(await again(p).isVisible())) throw error;
+        });
+      }
+      await p.waitForTimeout(450);
+    }
+  }
+}
 
 try {
   // 1. 訪客進線上模式
@@ -131,8 +157,18 @@ try {
   check('關掉重開自動回到原座位', (await tab3.locator('body').innerText()).includes(`房間：${code}`), `新分頁沒有 reconnect token，以大廳帳號回到房間 ${code}`);
   check('對手看到帳號玩家重新連線', (await guest.getByTestId('opponent-offline').count()) === 0, '訪客畫面的「對手斷線」提示消失');
 
+  // 6e. 帳號玩家與訪客把這一局打完，雙方都看到結算
+  await playToEnd([tab3, guest]);
+  await Promise.all([tab3, guest].map((p) => p.getByRole('heading', { name: /勝利！|平手！/ }).waitFor({ timeout: 15000 })));
+  await tab3.waitForTimeout(2000); // 等結算動畫
+  await shot('20-match-finished.png', tab3);
+  await shot('21-guest-match-finished.png', guest);
+  const endText = await tab3.locator('body').innerText();
+  const endHeading = (await tab3.getByRole('heading', { name: /勝利！|平手！/ }).innerText()).trim();
+  check('完整一局打到結算', (await again(tab3).isVisible()) && (await again(guest).isVisible()) && endText.includes(account.name), `結算標題「${endHeading}」，雙方都出現「再玩一次」`);
+
   // 離開對局，讓後面的步驟從沒有座位開始
-  await tab3.getByRole('button', { name: '離開遊戲' }).click();
+  await tab3.getByRole('button', { name: '返回選單' }).click();
   await tab3.close();
   await guestContext.close();
 
@@ -150,18 +186,21 @@ try {
       const r = await fetch(`${server}/api/lobby/me`, { headers: ticket ? { authorization: `Bearer ${ticket}` } : {} });
       return { label, status: r.status, body: await r.json() };
     };
+    const first = await call('正確票證', good);
     return [
-      await call('正確票證', good),
+      first,
       await call('沒帶票證', null),
       await call('竄改 sub/name', `${h}.${forged}.${s}`),
       await call('給詐賭巫師的票證', other),
+      await call('同一張票證再用一次', good),
     ];
   }, { lobby: LOBBY, server: SERVER });
-  const [good, none, forged, other] = negatives;
+  const [good, none, forged, other, replayed] = negatives;
   check('正確票證 200', good.status === 200, JSON.stringify(good.body));
   check('沒帶票證 401', none.status === 401, JSON.stringify(none.body));
   check('竄改票證 401', forged.status === 401, JSON.stringify(forged.body));
   check('其他遊戲票證 401', other.status === 401, JSON.stringify(other.body));
+  check('重用票證 401', replayed.status === 401 && replayed.body.error === '票證已使用過', JSON.stringify(replayed.body));
 
   // 8. 手機版
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'zh-TW' });

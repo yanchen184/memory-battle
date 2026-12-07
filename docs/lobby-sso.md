@@ -1,14 +1,14 @@
 # 遊戲王大廳帳號實測（本機）
 
-2026-12-06，`node scripts/lobby-sso-roundtrip.mjs`，21/21 通過（`docs/screenshots/lobby-sso/results.json`）。
+2026-12-07，`node scripts/lobby-sso-roundtrip.mjs`，23/23 通過（`docs/screenshots/lobby-sso/results.json`）。
 
 | 環境 | 位置 |
 |------|------|
-| 大廳 | game-lobby `feat/lobby`，`npm run dev`，http://localhost:8787，本機 Durable Object |
+| 大廳 | game-lobby `main` ad2d1fa（正式站部署的版本），`npx wrangler dev --port 8787`，http://localhost:8787，本機 Durable Object |
 | 對戰伺服器 | 本分支，`PORT=3104 LOBBY_ORIGIN=http://localhost:8787 node server/index.js` |
 | 前端 | 本分支，`VITE_WS_URL=ws://localhost:3104 VITE_LOBBY_ORIGIN=http://localhost:8787 npx vite build --outDir dist/sso`，`npx vite preview --outDir dist/sso --port 5294` |
 
-未寫入正式站資料：帳號建在本機大廳 `.wrangler/state` 的 SQLite。記憶翻牌本身沒有資料庫（房間狀態只在對戰伺服器記憶體）。
+沒有用正式大廳：正式大廳只發 `memory` 票證給 `https://memory.yanchen.app`（尚無 DNS），cookie 屬於 `.yanchen.app`，從 localhost 拿不到票證；而且註冊會寫正式資料庫。未寫入正式站資料：帳號建在本機大廳 `.wrangler/state` 的 SQLite。記憶翻牌本身沒有資料庫（房間狀態只在對戰伺服器記憶體）。
 
 ## 流程
 
@@ -28,6 +28,8 @@
 | 8d | 同上，第一分頁 | 收到 `SEAT_TAKEN_OVER`，顯示「此座位已在其他分頁或裝置繼續」，不會自動搶回 | ![](screenshots/lobby-sso/16-old-tab-taken-over.png) |
 | 8e | 關掉對戰中的分頁，再開新分頁 | 新分頁沒有 reconnect token，以大廳帳號自動回到原座位 | ![](screenshots/lobby-sso/17-reopen-auto-resumed.png) |
 | 8f | 同上，訪客畫面 | 先出現「對手斷線」，重開後提示消失 | ![](screenshots/lobby-sso/18-guest-sees-reconnected.png) |
+| 8g | 第三分頁（接手後）與訪客打完一局 | 雙方都進結算畫面，房主「🎉 勝利！」，雙方都有「再玩一次」 | ![](screenshots/lobby-sso/20-match-finished.png) |
+| 8h | 同上，訪客畫面 | 訪客結算畫面 | ![](screenshots/lobby-sso/21-guest-match-finished.png) |
 | 9 | 手機 390 寬，同帳號 | 帳號列與按鈕不破版，`scrollWidth=390` | ![](screenshots/lobby-sso/09-mobile-verified.png) |
 | 10 | 遊戲內按登出 | 帳號列回訪客 | ![](screenshots/lobby-sso/10-game-signed-out.png) |
 | 11 | 回大廳 | `/api/session` 回 `user: null` | ![](screenshots/lobby-sso/11-lobby-signed-out.png) |
@@ -42,8 +44,9 @@
 | 沒帶票證 | 401 | `缺少大廳票證` |
 | 改 payload 的 sub／name，沿用原簽章 | 401 | `票證簽章無效` |
 | 大廳發給 `cheaty-mages` 的票證 | 401 | `票證不是給這款遊戲的` |
+| 同一張票證第二次使用 | 401 | `票證已使用過` |
 
-WebSocket 入座與以帳號重連走同一個驗證函式，無效票證回 `ERROR LOBBY_TICKET_INVALID` 且不入座（`tests/unit/server-lobby.test.ts` SSO-5、SSO-15：竄改、過期、給詐賭巫師、非 JWT 字串、非字串）。`tests/unit/lobby-auth.test.ts` 另涵蓋過期、未來簽發、缺 sub、kid 不符、alg 非 ES256、格式錯誤、超長票證。
+WebSocket 入座與以帳號重連走同一個驗證函式，無效票證回 `ERROR LOBBY_TICKET_INVALID` 且不入座（`tests/unit/server-lobby.test.ts` SSO-5、SSO-15：竄改、過期、給詐賭巫師、非 JWT 字串、非字串；SSO-19：重用票證）。`tests/unit/lobby-auth.test.ts` 另涵蓋過期、未來簽發、缺 sub、kid 不符、alg 非 ES256、格式錯誤、超長票證，以及 LOBBY-18～21 的 `jti`：缺 `jti` 拒絕、重用拒絕、驗證失敗不消耗、過期 30 秒後才清除紀錄。
 
 ## 設定
 
@@ -72,6 +75,7 @@ WebSocket 入座與以帳號重連走同一個驗證函式，無效票證回 `ER
 ## 限制
 
 - 正式站還用不了：前端沒有部署（`yanchen184.github.io/memory-battle/` 404），而且 `github.io` 來源連大廳 session 都讀不到。方案與證據見 [lobby-domain.md](lobby-domain.md)。
-- 本機大廳登入後停在大廳首頁（`public/login.html` 不導回 localhost），步驟 4 由腳本直接開遊戲網址；修正建議同見 lobby-domain.md。
+- 本機大廳登入後停在大廳首頁（ad2d1fa `public/return-url.js` 只導回 https 的登記來源），步驟 4 由腳本直接開遊戲網址。正式站已登記 `https://memory.yanchen.app`，不受影響。
+- 用過的票證 `jti` 只記在對戰伺服器記憶體；伺服器重啟後，重啟前發出、尚未過期（最多 5 分鐘）的票證可再用一次。
 - 座位只在對戰伺服器記憶體，伺服器重啟後全部消失；斷線保留時間 `RECONNECT_GRACE_MS`，預設 30 秒。
 - 戰績仍存在瀏覽器 localStorage，沒有寫回大廳帳號；現況證據見 lobby-domain.md「戰績同步」。

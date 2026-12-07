@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 驗證大廳票證
-對戰伺服器 SHALL 只接受大廳簽發給本遊戲的有效票證：ES256 簽章、`iss` 等於 `LOBBY_ORIGIN`、`aud` 含 `memory`、未過期且有 `sub`。
+對戰伺服器 SHALL 只接受大廳簽發給本遊戲的有效票證：ES256 簽章、`iss` 等於 `LOBBY_ORIGIN`、`aud` 含 `memory`、未過期、有 `sub` 與 `jti`，且同一個 `jti` 只接受一次。
 
 #### Scenario: 正確票證（LOBBY-1、SSO-1）
 - **WHEN** 以有效票證呼叫 `GET /api/lobby/me`
@@ -10,6 +10,10 @@
 #### Scenario: 無效票證（LOBBY-5～14、SSO-2）
 - **WHEN** 沒帶票證、內容遭竄改、給其他遊戲、過期或格式錯誤
 - **THEN** 回 401 與錯誤訊息
+
+#### Scenario: 重用票證（LOBBY-18～21、SSO-19）
+- **WHEN** 同一張票證第二次用於 `GET /api/lobby/me`、`JOIN_GAME` 或 `RECONNECT`
+- **THEN** HTTP 回 401 `票證已使用過`，WebSocket 回 `ERROR LOBBY_TICKET_INVALID` 且不入座；驗證失敗的票證不消耗 `jti`
 
 ### Requirement: 以帳號入座
 伺服器 SHALL 在 `JOIN_GAME` 帶 `lobbyTicket` 時先驗票，成功後以帳號名稱（最多 12 字）入座並把座位標記為已驗證；失敗時不入座。

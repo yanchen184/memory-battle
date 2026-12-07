@@ -36,8 +36,29 @@ function decodeJson(segment) {
 }
 
 /**
+ * 記錄用過的 jti，直到該票證過期（含時鐘誤差）才移除。
+ * @param {() => number} nowSeconds
+ */
+export function createReplayGuard(nowSeconds = () => Math.floor(Date.now() / 1000)) {
+  const used = new Map();
+  return {
+    /** 第一次看到這個 jti 回 true 並記下；看過回 false。 */
+    consume(jti, exp) {
+      const now = nowSeconds();
+      for (const [key, expiresAt] of used) {
+        if (expiresAt + CLOCK_SKEW_SECONDS < now) used.delete(key);
+      }
+      if (used.has(jti)) return false;
+      used.set(jti, exp);
+      return true;
+    },
+    size: () => used.size,
+  };
+}
+
+/**
  * @param {string} ticket
- * @param {{ issuer: string, audience: string, keys: () => Promise<object[]>, nowSeconds?: () => number }} options
+ * @param {{ issuer: string, audience: string, keys: () => Promise<object[]>, nowSeconds?: () => number, replay?: ReturnType<typeof createReplayGuard> }} options
  * @returns {Promise<{ id: string, name: string }>}
  */
 export async function verifyTicket(ticket, options) {
@@ -68,6 +89,8 @@ export async function verifyTicket(ticket, options) {
   if (typeof payload.exp !== 'number' || payload.exp + CLOCK_SKEW_SECONDS < now) throw new TicketError('票證已過期');
   if (typeof payload.iat === 'number' && payload.iat - CLOCK_SKEW_SECONDS > now) throw new TicketError('票證時間無效');
   if (typeof payload.sub !== 'string' || payload.sub === '') throw new TicketError('票證缺少帳號');
+  if (typeof payload.jti !== 'string' || payload.jti === '') throw new TicketError('票證缺少 jti');
+  if (options.replay && !options.replay.consume(payload.jti, payload.exp)) throw new TicketError('票證已使用過');
 
   const name = typeof payload.name === 'string' && payload.name.trim() !== '' ? payload.name.trim() : DEFAULT_NAME;
   return { id: payload.sub, name };
@@ -99,8 +122,9 @@ export function bearerToken(req) {
 export function createLobbyVerifier(origin = process.env.LOBBY_ORIGIN || DEFAULT_LOBBY_ORIGIN) {
   const issuer = origin.replace(/\/+$/, '');
   const keys = jwksFetcher(issuer);
+  const replay = createReplayGuard();
   return {
     issuer,
-    verify: (ticket) => verifyTicket(ticket, { issuer, audience: GAME_ID, keys }),
+    verify: (ticket) => verifyTicket(ticket, { issuer, audience: GAME_ID, keys, replay }),
   };
 }
