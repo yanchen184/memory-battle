@@ -2,10 +2,6 @@
  * 遊戲王大廳票證驗證：ES256 JWT，公鑰取自大廳的 /.well-known/jwks.json。
  */
 
-import { webcrypto } from 'node:crypto';
-
-const { subtle } = webcrypto;
-
 export const GAME_ID = 'memory';
 export const DEFAULT_LOBBY_ORIGIN = 'https://game.yanchen.app';
 const MAX_TICKET_LENGTH = 4096;
@@ -22,12 +18,19 @@ export class TicketError extends Error {
 }
 
 function decodeSegment(segment) {
-  return Buffer.from(segment, 'base64url');
+  const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
+  let binary;
+  try {
+    binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
+  } catch {
+    throw new TicketError('票證格式錯誤');
+  }
+  return Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
 }
 
 function decodeJson(segment) {
   try {
-    const value = JSON.parse(decodeSegment(segment).toString('utf8'));
+    const value = JSON.parse(new TextDecoder().decode(decodeSegment(segment)));
     if (value === null || typeof value !== 'object') throw new Error('not an object');
     return value;
   } catch {
@@ -72,8 +75,8 @@ export async function verifyTicket(ticket, options) {
   const jwk = (await options.keys()).find((k) => k.kid === header.kid);
   if (!jwk) throw new TicketError('找不到對應的大廳公鑰');
 
-  const key = await subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-  const valid = await subtle.verify(
+  const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  const valid = await crypto.subtle.verify(
     { name: 'ECDSA', hash: 'SHA-256' },
     key,
     decodeSegment(signature),
@@ -110,16 +113,15 @@ export function jwksFetcher(origin, fetcher = fetch) {
   };
 }
 
-/** 從 Node IncomingMessage 讀出 `Authorization: Bearer <ticket>`。 */
-export function bearerToken(req) {
-  const value = req.headers?.authorization;
+/** 從 `Authorization` 標頭值讀出 `Bearer <ticket>` 的票證。 */
+export function bearerToken(value) {
   if (typeof value !== 'string') return null;
   const match = /^Bearer\s+(\S+)$/i.exec(value.trim());
   return match ? match[1] : null;
 }
 
-/** 依環境變數建立本伺服器使用的驗證器。 */
-export function createLobbyVerifier(origin = process.env.LOBBY_ORIGIN || DEFAULT_LOBBY_ORIGIN) {
+/** 建立驗證大廳票證的驗證器；用過的 jti 記在這個驗證器裡。 */
+export function createLobbyVerifier(origin = DEFAULT_LOBBY_ORIGIN) {
   const issuer = origin.replace(/\/+$/, '');
   const keys = jwksFetcher(issuer);
   const replay = createReplayGuard();
