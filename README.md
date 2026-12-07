@@ -1,6 +1,6 @@
 # 🎮 Memory Battle - 記憶翻牌對戰遊戲
 
-**線上遊玩：** https://yanchen184.github.io/memory-battle/
+**線上遊玩：** https://memory.yanchen.app/（從遊戲王大廳 https://game.yanchen.app 也能進入）
 
 雙人線上記憶翻牌對戰遊戲，支援本地對戰、AI 對手、線上連線三種模式。
 
@@ -39,7 +39,7 @@
 ## 🚀 快速開始
 
 ### 線上遊玩
-直接訪問：https://yanchen184.github.io/memory-battle/
+直接訪問：https://memory.yanchen.app/
 
 ### 本地開發
 
@@ -83,7 +83,7 @@ npm run preview
 
 **遊戲王大廳帳號（選用）：** 線上對戰頁頂端可「用大廳帳號登入」，對戰伺服器驗證大廳票證後以帳號名稱入座；不登入照舊以訪客自填名稱遊玩。設定與實測見 [docs/lobby-sso.md](docs/lobby-sso.md)。
 
-**後端伺服器：** https://love-letter-server-production.up.railway.app
+**對戰伺服器：** 與前端同一個 Cloudflare Worker，WebSocket 位址 `wss://memory.yanchen.app/ws`。部署方式見 [docs/deploy.md](docs/deploy.md)。
 
 ---
 
@@ -96,10 +96,10 @@ npm run preview
 - **Tailwind CSS** - 樣式框架
 - **GSAP** - 動畫引擎
 
-### 後端（Game Hub Server）
-- **Node.js** - 運行環境
-- **WebSocket (ws)** - 即時通訊
-- **Railway** - 雲端部署
+### 後端（對戰伺服器）
+- **server/game-core.js** - 房間、配對、回合、重連邏輯（不依賴執行環境）
+- **Node.js + ws** - 本機開發與測試（`server/index.js`）
+- **Cloudflare Workers + Durable Objects** - 正式環境（`worker/index.js`）
 
 ### 開發工具
 - **ESLint** - 程式碼檢查
@@ -154,16 +154,14 @@ AI 對手採用**完美記憶系統**：
 ## 🌐 線上對戰架構
 
 ```
-前端 (GitHub Pages)
-    ↓ WebSocket
-Game Hub Server (Railway)
-    ↓ wss://
-/ws/memory-battle/{roomId}
+瀏覽器 ──https──▶ memory.yanchen.app（Cloudflare Worker）
+                   ├─ 靜態檔 dist/
+                   └─ /ws、/api/lobby/me、/health ──▶ Durable Object GameHub（server/game-core.js）
 ```
 
-### 支援的訊息類型
-- `JOIN_ROOM` - 加入房間
-- `START_GAME` - 開始遊戲
+### 支援的訊息類型（client → server）
+- `JOIN_GAME` - 隨機配對、建立私人房或以房號加入（可帶大廳票證）
+- `RECONNECT` - 以 reconnect token 或大廳帳號回到座位
 - `FLIP_CARD` - 翻牌
 - `REMATCH` - 再來一局
 - `LEAVE_ROOM` - 離開房間
@@ -194,9 +192,8 @@ MIT License © 2026 yanchen184
 
 ## 🔗 相關連結
 
-- **線上遊玩：** https://yanchen184.github.io/memory-battle/
+- **線上遊玩：** https://memory.yanchen.app/
 - **GitHub：** https://github.com/yanchen184/memory-battle
-- **後端伺服器：** https://love-letter-server-production.up.railway.app
 - **作品集：** https://yanchen184.github.io/game-portal
 
 ---

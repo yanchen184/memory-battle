@@ -1,0 +1,25 @@
+name = "memory-battle"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "memory.yanchen.app", custom_domain = true }]
+
+[vars]
+LOBBY_ORIGIN = "https://game.yanchen.app"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/ws", "/api/*", "/health"]
+
+[[durable_objects.bindings]]
+name = "GAME_HUB"
+class_name = "GameHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameHub"]
+
+[observability]
+enabled = true

@@ -2,7 +2,9 @@
 
 程式基準 `2451479`，2026-12-05 建立基線；2026-12-06 在分支 `yanchen184/openspec-memory-battle-baseline` 修正。
 
-**HEAD 已可建置並打開，本地、AI、線上（repo 內 server）三種模式都能玩到結算並存戰績，線上支援房號加入與斷線重連。正式環境仍是 404，未部署；部署方案見 `RAILWAY-DEPLOY.md`（待核准）。**
+**HEAD 已可建置並打開，本地、AI、線上（repo 內 server）三種模式都能玩到結算並存戰績，線上支援房號加入與斷線重連。正式環境仍是 404，未部署。**
+
+> 後續：正式環境改為 Cloudflare Worker `memory.yanchen.app`，`RAILWAY-DEPLOY.md` 已移除，見 `docs/deploy.md`。以下為基線當時的紀錄。
 
 ## 來源與部署
 

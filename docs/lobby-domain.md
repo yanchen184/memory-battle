@@ -1,6 +1,6 @@
 # 登入返回網域：限制與方案
 
-結論：記憶翻牌要放在 `https://memory.yanchen.app/`，大廳帳號才用得了。放在 `yanchen184.github.io` 不只是登入後回不來，連 session 都讀不到。本文件只準備方案，下表「待執行」的步驟都還沒做。
+結論：記憶翻牌要放在 `https://memory.yanchen.app/`，大廳帳號才用得了。放在 `yanchen184.github.io` 不只是登入後回不來，連 session 都讀不到。
 
 ## 證據（2026-12-07）
 
@@ -32,23 +32,17 @@
 - `github.io` 是公開共用網域，信任 `*.github.io` 等於讓任何人的 Pages 都能拿到使用者的大廳票證。
 - 改用自訂網域後，`memory.yanchen.app` 與 `game.yanchen.app` 同站，`SameSite=Lax` 的 cookie 正常送出，大廳完全不用改。
 
-## 本分支已備好
+## 正式部署方式
 
-| 檔案 | 改動 |
+前端與對戰伺服器部署為同一個 Cloudflare Worker，custom domain `memory.yanchen.app`，不使用 GitHub Pages。設定、步驟與限制見 `docs/deploy.md`。
+
+| 檔案 | 內容 |
 |------|------|
 | `vite.config.ts` | `base` 讀 `VITE_BASE`，沒設時仍是 `/memory-battle/` |
-| `.github/workflows/deploy.yml` | build 帶入 repo 變數 `VITE_BASE`、`VITE_LOBBY_ORIGIN` |
+| `.github/workflows/deploy.yml` | 建置帶 `VITE_BASE=/`、`VITE_WS_URL=wss://memory.yanchen.app/ws`，再 `wrangler deploy` |
+| `wrangler.toml` | custom domain `memory.yanchen.app`、`LOBBY_ORIGIN=https://game.yanchen.app` |
 
-已驗：`VITE_BASE=/ npx vite build` 產出 `src="/assets/index-….js"`；不設時為 `src="/memory-battle/assets/index-….js"`。
-
-## 待執行（需要尊上決定或權限，本次未做）
-
-1. Cloudflare DNS 新增 `memory` CNAME → `yanchen184.github.io`（DNS only，由 GitHub 簽憑證）。
-2. repo Settings → Pages：來源選 GitHub Actions，Custom domain 填 `memory.yanchen.app`，勾 Enforce HTTPS。
-3. repo 變數：`VITE_BASE=/`、`VITE_WS_URL=wss://<Railway 對戰伺服器>`；`VITE_LOBBY_ORIGIN` 不設即用 `https://game.yanchen.app`。
-4. Railway 對戰伺服器設 `LOBBY_ORIGIN=https://game.yanchen.app`（預設值相同，可不設）並部署本分支。
-5. 合併後觸發 Deploy，確認 `https://memory.yanchen.app/#/online` 帳號列為「伺服器已驗證大廳帳號」。
-6. game-lobby `src/games.json` 的 `memory` 補 `url: https://memory.yanchen.app/`、狀態改為上線（`origins` 已登記）。
+大廳端：game-lobby `src/games.json` 的 `memory` 補 `url: https://memory.yanchen.app/`（`origins` 已登記），狀態依正式驗收結果設定。
 
 ## 本機測試的登入返回
 

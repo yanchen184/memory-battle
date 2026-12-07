@@ -139,8 +139,8 @@ describe('jwksFetcher', () => {
 
 describe('bearerToken', () => {
   it('LOBBY-17 讀出 Bearer 票證，沒有或格式不符時回 null', () => {
-    expect(bearerToken({ headers: { authorization: 'Bearer abc.def.ghi' } })).toBe('abc.def.ghi')
-    expect(bearerToken({ headers: {} })).toBeNull()
-    expect(bearerToken({ headers: { authorization: 'Basic xyz' } })).toBeNull()
+    expect(bearerToken('Bearer abc.def.ghi')).toBe('abc.def.ghi')
+    expect(bearerToken(undefined)).toBeNull()
+    expect(bearerToken('Basic xyz')).toBeNull()
   })
 })
