@@ -8,7 +8,7 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { soundManager } from '../utils/sound';
 import { resolveWsUrl } from '../utils/online';
 
-const WS_URL = resolveWsUrl(import.meta.env.VITE_WS_URL, import.meta.env.DEV);
+export const WS_URL = resolveWsUrl(import.meta.env.VITE_WS_URL, import.meta.env.DEV);
 export const ONLINE_UNCONFIGURED_MESSAGE = '線上模式尚未開放：這個版本建置時沒有設定對戰伺服器';
 
 const RECONNECT_TOKEN_KEY = 'memory-battle-reconnect-token';
@@ -24,12 +24,21 @@ export type ServerErrorCode =
   | 'INVALID_CARD'
   | 'NOT_IN_ROOM'
   | 'GAME_NOT_IN_PROGRESS'
+  | 'LOBBY_TICKET_INVALID'
+  | 'ACCOUNT_ALREADY_SEATED'
+  | 'ACCOUNT_SEATED_ELSEWHERE'
+  | 'NO_ACCOUNT_SEAT'
+  | 'SEAT_TAKEN_OVER'
   | 'INTERNAL_ERROR';
 
 export interface ServerError {
   code: ServerErrorCode;
   message: string;
+  /** 帳號座位所在的房號（ACCOUNT_* 與 SEAT_TAKEN_OVER） */
+  roomId?: string;
 }
+
+export const SEAT_TAKEN_OVER_MESSAGE = '此座位已在其他分頁或裝置繼續';
 
 export interface RoomPlayer {
   id: string;
@@ -37,6 +46,7 @@ export interface RoomPlayer {
   avatar: string;
   score: number;
   isReady: boolean;
+  isVerified?: boolean;
   isConnected: boolean;
 }
 
@@ -64,14 +74,15 @@ export interface RoomState {
 }
 
 type ServerMessage =
-  | { type: 'CONNECTED' | 'LEFT_ROOM' | 'PONG' }
+  | { type: 'CONNECTED' | 'LEFT_ROOM' | 'PONG' | 'IDENTITY' }
   | { type: 'JOINED_ROOM' | 'RECONNECTED'; playerId: string; roomId: string; playerIndex: number; reconnectToken: string; roomState: RoomState }
   | { type: 'PLAYER_JOINED' | 'PLAYER_LEFT' | 'PLAYER_DISCONNECTED' | 'PLAYER_RECONNECTED' | 'GAME_STARTED' | 'TURN_CHANGED' | 'TURN_TIMEOUT' | 'GAME_ENDED'; roomState: RoomState }
   | { type: 'CARD_FLIPPED'; cardIndex: number; card: { symbol: string; symbolId: number } }
   | { type: 'MATCH_RESULT'; isMatch: true; cardIndices: number[]; playerId: string; playerIndex: number; playerScore: number; matchedPairs: number }
   | { type: 'MATCH_RESULT'; isMatch: false; cardIndices: number[] }
   | { type: 'TURN_TIME_UPDATE'; timeLeft: number }
-  | { type: 'ERROR'; code: ServerErrorCode; message: string };
+  | { type: 'SEAT_TAKEN_OVER'; roomId: string }
+  | { type: 'ERROR'; code: ServerErrorCode; message: string; roomId?: string };
 
 export interface ConnectionState {
   isConfigured: boolean;
@@ -86,6 +97,8 @@ export interface JoinGameOptions {
   gridSize?: string;
   roomId?: string;
   isPrivate?: boolean;
+  /** 大廳發給本遊戲的票證；伺服器驗章後以帳號名稱入座。 */
+  lobbyTicket?: string;
 }
 
 export interface UseWebSocketReturn {
@@ -94,7 +107,13 @@ export interface UseWebSocketReturn {
   playerId: string | null;
   playerIndex: number | null;
   lastError: ServerError | null;
+  /** 每次連上伺服器加一，用來判斷這條連線是否已試過以帳號找回座位 */
+  connectionId: number;
+  /** 正在用本分頁的 reconnect token 找回座位 */
+  isResumingSeat: boolean;
   joinGame: (options: JoinGameOptions) => void;
+  /** 以大廳帳號找回座位；takeover 為 true 時接手仍連在其他分頁的座位 */
+  resumeWithAccount: (lobbyTicket: string, takeover: boolean) => void;
   flipCard: (cardIndex: number) => void;
   leaveRoom: () => void;
   requestRematch: () => void;
@@ -138,11 +157,21 @@ export function useWebSocket(): UseWebSocketReturn {
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [playerIndex, setPlayerIndex] = useState<number | null>(null);
   const [lastError, setLastError] = useState<ServerError | null>(null);
+  const [connectionId, setConnectionId] = useState(0);
+  const [isResumingSeat, setIsResumingSeat] = useState(false);
+
+  const clearSeat = useCallback(() => {
+    writeToken(null);
+    setRoomState(null);
+    setPlayerId(null);
+    setPlayerIndex(null);
+  }, []);
 
   const handleMessage = useCallback((message: ServerMessage) => {
     switch (message.type) {
       case 'JOINED_ROOM':
       case 'RECONNECTED':
+        setIsResumingSeat(false);
         writeToken(message.reconnectToken);
         setPlayerId(message.playerId);
         setPlayerIndex(message.playerIndex);
@@ -203,27 +232,30 @@ export function useWebSocket(): UseWebSocketReturn {
         break;
 
       case 'LEFT_ROOM':
-        writeToken(null);
-        setRoomState(null);
-        setPlayerId(null);
-        setPlayerIndex(null);
+        clearSeat();
+        break;
+
+      case 'SEAT_TAKEN_OVER':
+        clearSeat();
+        setLastError({ code: 'SEAT_TAKEN_OVER', message: SEAT_TAKEN_OVER_MESSAGE, roomId: message.roomId });
         break;
 
       case 'ERROR':
         if (message.code === 'RECONNECT_FAILED') {
-          writeToken(null);
-          setRoomState(null);
-          setPlayerId(null);
-          setPlayerIndex(null);
+          setIsResumingSeat(false);
+          clearSeat();
         }
-        setLastError({ code: message.code, message: message.message });
+        // 進線上模式時自動以帳號找座位，沒有座位是正常情況，不顯示錯誤
+        if (message.code === 'NO_ACCOUNT_SEAT') break;
+        setLastError({ code: message.code, message: message.message, roomId: message.roomId });
         break;
 
       case 'CONNECTED':
+      case 'IDENTITY':
       case 'PONG':
         break;
     }
-  }, []);
+  }, [clearSeat]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -250,9 +282,11 @@ export function useWebSocket(): UseWebSocketReturn {
         setConnectionState({ isConfigured: true, isConnected: true, isConnecting: false, error: null });
 
         const token = readToken();
+        setIsResumingSeat(Boolean(token));
         if (token) {
           ws.send(JSON.stringify({ type: 'RECONNECT', payload: { reconnectToken: token } }));
         }
+        setConnectionId((id) => id + 1);
 
         pingIntervalRef.current = setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
@@ -298,9 +332,13 @@ export function useWebSocket(): UseWebSocketReturn {
     }
   }, []);
 
-  const joinGame = useCallback(({ playerName, avatar, gridSize, roomId, isPrivate }: JoinGameOptions) => {
+  const joinGame = useCallback(({ playerName, avatar, gridSize, roomId, isPrivate, lobbyTicket }: JoinGameOptions) => {
     setLastError(null);
-    sendMessage('JOIN_GAME', { playerName, avatar, gridSize, roomId, isPrivate });
+    sendMessage('JOIN_GAME', { playerName, avatar, gridSize, roomId, isPrivate, lobbyTicket });
+  }, [sendMessage]);
+
+  const resumeWithAccount = useCallback((lobbyTicket: string, takeover: boolean) => {
+    sendMessage('RECONNECT', { lobbyTicket, takeover });
   }, [sendMessage]);
 
   const flipCard = useCallback((cardIndex: number) => {
@@ -323,7 +361,10 @@ export function useWebSocket(): UseWebSocketReturn {
     playerId,
     playerIndex,
     lastError,
+    connectionId,
+    isResumingSeat,
     joinGame,
+    resumeWithAccount,
     flipCard,
     leaveRoom,
     requestRematch,

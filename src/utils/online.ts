@@ -17,6 +17,19 @@ export function resolveWsUrl(configured: string | undefined, isDev: boolean): st
   return isDev ? DEV_WS_URL : null;
 }
 
+/** 對戰伺服器的 HTTP 位址（同一個 PORT 也提供 /api/lobby/me）：ws→http、wss→https。 */
+export function serverHttpOrigin(wsUrl: string | null): string | null {
+  if (!wsUrl) return null;
+  try {
+    const url = new URL(wsUrl);
+    if (url.protocol !== 'ws:' && url.protocol !== 'wss:') return null;
+    url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function isGridSize(value: string): value is GridSize {
   return (GRID_SIZES as readonly string[]).includes(value);
 }
