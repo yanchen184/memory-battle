@@ -112,3 +112,21 @@
 | `https://game.yanchen.app/api/games` 列出 memory | ✅ |
 
 正式站截圖含測試帳號名稱，不放進 repo。
+
+## 5. 影片（VDD）
+
+播放頁：https://html.yanchen.app/memory-battle-videos/
+
+| 影片 | 長度 | 內容 |
+|---|---|---|
+| [驗收影片](https://memory.yanchen.app/media/memory-battle-acceptance.mp4) | 69.8 秒 | 兩個帳號同時從 game.yanchen.app 登入，A 建房、B 以房號加入，打完一局；左右並排兩個視角，疊步驟字幕 |
+| [宣傳影片](https://memory.yanchen.app/media/memory-battle-promo.mp4) | 57.3 秒 | 只剪同一次錄影的真實畫面；對局後段 2 倍快轉並在畫面標示 |
+
+- 錄影：`ACCOUNTS=<帳號檔> OUT=<資料夾> node scripts/vdd/record-acceptance.mjs`（帳號名稱、email、登入欄位錄影時已模糊）。
+- 合成：`FF=<ffmpeg bin> node scripts/vdd/compose-acceptance.mjs <資料夾> <輸出.mp4>`、`compose-promo.mjs` 同法。
+- 大廳「開始遊戲」原本開新分頁，錄影改在同分頁開啟，影片下方有註明。
+
+待修：
+
+- 視窗 1280×800 時，對局畫面底部的配對進度列超出可視範圍，需要捲動才看得到。
+- 並排驗收影片中每個視角縮成半寬，遊戲內小字（分數說明、房號提示）偏小。
