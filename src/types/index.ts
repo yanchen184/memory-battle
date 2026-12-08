@@ -127,6 +127,8 @@ export interface VictoryData {
   loser: Player;
   finalScores: [number, number];
   isDraw: boolean;
+  /** 看這個畫面的玩家輸了（線上對戰、AI 對戰）；同機雙人不設 */
+  viewerLost?: boolean;
   /** 要寫入戰績的紀錄；未提供則不存檔 */
   record?: NewGameRecord;
 }

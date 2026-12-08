@@ -26,7 +26,9 @@ function VictoryScreenComponent({
   const winnerRef = useRef<HTMLDivElement>(null);
   const fireworksRef = useRef<HTMLDivElement>(null);
 
-  const { winner, loser, finalScores, isDraw } = victoryData;
+  const { winner, loser, finalScores, isDraw, viewerLost = false } = victoryData;
+  const titleColor = isDraw ? NEON_COLORS.YELLOW : viewerLost ? NEON_COLORS.PINK : NEON_COLORS.GREEN;
+  const titleText = isDraw ? '🤝 平手！' : viewerLost ? '😢 落敗' : '🎉 勝利！';
 
   // Create firework effect
   const createFirework = useCallback((x: number, y: number) => {
@@ -85,7 +87,7 @@ function VictoryScreenComponent({
     if (!containerRef.current || !titleRef.current || !winnerRef.current) return;
 
     // Play victory sound
-    soundManager.playVictory();
+    if (!viewerLost) soundManager.playVictory();
 
     const tl = gsap.timeline();
 
@@ -121,9 +123,7 @@ function VictoryScreenComponent({
     // Continuous title glow
     const title = titleRef.current;
     if (!prefersReducedMotion()) gsap.to(title, {
-      textShadow: isDraw
-        ? `0 0 30px ${NEON_COLORS.YELLOW}, 0 0 60px ${NEON_COLORS.YELLOW}`
-        : `0 0 30px ${NEON_COLORS.GREEN}, 0 0 60px ${NEON_COLORS.GREEN}`,
+      textShadow: `0 0 30px ${titleColor}, 0 0 60px ${titleColor}`,
       duration: 1,
       repeat: -1,
       yoyo: true,
@@ -134,11 +134,11 @@ function VictoryScreenComponent({
       tl.kill();
       gsap.killTweensOf(title);
     };
-  }, [isDraw]);
+  }, [titleColor, viewerLost]);
 
   // Fireworks loop
   useEffect(() => {
-    if (!fireworksRef.current || prefersReducedMotion()) return;
+    if (!fireworksRef.current || viewerLost || prefersReducedMotion()) return;
 
     const interval = setInterval(() => {
       const x = randomInRange(100, window.innerWidth - 100);
@@ -152,7 +152,7 @@ function VictoryScreenComponent({
     }, 600);
 
     return () => clearInterval(interval);
-  }, [createFirework]);
+  }, [createFirework, viewerLost]);
 
   return (
     <div
@@ -174,10 +174,10 @@ function VictoryScreenComponent({
           ref={titleRef}
           className="text-3xl md:text-5xl font-bold mb-8"
           style={{
-            color: isDraw ? NEON_COLORS.YELLOW : NEON_COLORS.GREEN,
+            color: titleColor,
           }}
         >
-          {isDraw ? '🤝 平手！' : '🎉 勝利！'}
+          {titleText}
         </h1>
 
         {/* Winner info */}

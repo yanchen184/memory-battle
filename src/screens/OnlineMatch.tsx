@@ -109,7 +109,7 @@ export function OnlineMatch({ onExit }: OnlineMatchProps) {
   const opponent = seats[opponentSeat];
   const isFinished = roomState.status === 'finished';
   const isMyTurn = roomState.currentPlayerIndex === mySeat;
-  const victoryData = isFinished ? toVictoryData(me, opponent, record) : null;
+  const victoryData = isFinished ? toVictoryData(me, opponent, record, { viewerIsFirst: true }) : null;
 
   return (
     <MatchView

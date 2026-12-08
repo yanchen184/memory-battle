@@ -34,7 +34,7 @@ async function playToEnd(pages: Page[]): Promise<void> {
 }
 
 async function shootResult(page: Page, name: string): Promise<void> {
-  await expect(page.getByRole('heading', { name: /勝利！|平手！/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /勝利！|平手！|落敗/ })).toBeVisible()
   await page.waitForTimeout(2000)
   await page.screenshot({ path: `${SHOTS}/${name}.png` })
 }
@@ -128,6 +128,8 @@ test('UI-4 線上以房號加入，中途重新整理會回到原座位，打完
 
   await playToEnd([host, guest])
   await shootResult(host, 'online-end')
+  const titles = await Promise.all([host, guest].map(async (p) => (await p.getByRole('heading', { level: 1 }).innerText()).trim()))
+  expect(titles.every((t) => t.includes('平手')) || (titles.includes('😢 落敗') && titles.some((t) => t.includes('勝利')))).toBe(true)
   for (const page of [host, guest]) {
     await expect.poll(async () => (await history(page)).map((r) => r.mode)).toEqual(['online'])
   }

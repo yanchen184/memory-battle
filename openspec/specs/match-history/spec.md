@@ -39,6 +39,21 @@
 - **WHEN** 線上對局結束
 - **THEN** 以本機玩家的座位判斷勝負；未結束或缺時間時不產生戰績
 
+### Requirement: 結算標題依看畫面的人
+線上對戰與 AI 對戰的結算畫面 SHALL 依本機玩家的勝負顯示標題（`src/utils/victory.ts`、`src/components/VictoryScreen.tsx`）；同機雙人沒有單一觀看者，維持中性標題。
+
+#### Scenario: 本機玩家輸了（HIS-8、UI-4）
+- **WHEN** 線上或 AI 對戰結束且本機玩家分數較低
+- **THEN** 標題為「😢 落敗」，不放煙火與勝利音效；勝者區仍顯示對手名字
+
+#### Scenario: 本機玩家贏了（HIS-8）
+- **WHEN** 線上或 AI 對戰結束且本機玩家分數較高
+- **THEN** 標題為「🎉 勝利！」
+
+#### Scenario: 同機雙人（HIS-9）
+- **WHEN** 本地雙人對局結束且有人勝出
+- **THEN** 標題為「🎉 勝利！」並顯示勝者名字
+
 ### Requirement: 選單顯示戰績
 選單 SHALL 顯示最近 5 場與總勝敗統計，沒有戰績時顯示空狀態。
 
@@ -54,7 +69,7 @@
 
 | 條件 | 測試 | 狀態 |
 |---|---|---|
-| HIS-1～HIS-7 | `tests/unit/history.test.tsx` | 通過 |
+| HIS-1～HIS-9 | `tests/unit/history.test.tsx` | 通過 |
 | ONL-4、ONL-5 | `tests/unit/online.test.ts` | 通過 |
 | UI-1～UI-4 | `tests/e2e/game.spec.ts` | 通過（HEAD 正式建置） |
 

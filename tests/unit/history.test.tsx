@@ -73,6 +73,19 @@ describe('戰績', () => {
     expect(draw).toMatchObject({ winner: 'draw', duration: 0 })
   })
 
+  it('HIS-8 有觀看者視角時，輸家看到「落敗」、贏家看到「勝利」', () => {
+    show(toVictoryData(player('我', 2), player('對手', 6), undefined, { viewerIsFirst: true }))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('落敗')
+    cleanup()
+    show(toVictoryData(player('我', 6), player('對手', 2), undefined, { viewerIsFirst: true }))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('勝利')
+  })
+
+  it('HIS-9 同機雙人（無視角）維持中性「勝利」標題', () => {
+    show(toVictoryData(player('甲', 2), player('乙', 6)))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('勝利')
+  })
+
   it('HIS-6 選單的戰績區顯示統計與最近對局', () => {
     gameHistory.saveGame(record)
     render(<HistoryPanel />)
