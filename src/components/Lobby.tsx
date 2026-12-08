@@ -5,6 +5,7 @@
 
 import { useState, useRef, useEffect, memo } from 'react';
 import gsap from 'gsap';
+import { prefersReducedMotion } from '../utils/motion';
 import { LobbyProps, GridSize } from '../types';
 import { NEON_COLORS, DEFAULT_PLAYER, GRID_CONFIGS } from '../utils/constants';
 import { AI_DIFFICULTY_LABEL, type AIDifficulty } from '../utils/ai';
@@ -54,7 +55,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
 
     // Title glow loop
     const title = titleRef.current;
-    gsap.to(title, {
+    if (!prefersReducedMotion()) gsap.to(title, {
       textShadow: `0 0 30px ${NEON_COLORS.CYAN}, 0 0 60px ${NEON_COLORS.CYAN}40`,
       duration: 2,
       repeat: -1,
@@ -153,7 +154,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
               onChange={(e) => setPlayer1Name(e.target.value)}
               placeholder="輸入名字..."
               maxLength={12}
-              className="w-full pl-12 pr-4 py-3 bg-[var(--bg-card)] outline-none text-sm"
+              className="w-full min-h-[44px] pl-12 pr-4 py-3 bg-[var(--bg-card)] outline-none text-sm"
               style={{
                 color: 'var(--text-primary)',
                 border: '3px solid var(--border-color)',
@@ -183,7 +184,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
                 onChange={(e) => setPlayer2Name(e.target.value)}
                 placeholder="輸入名字..."
                 maxLength={12}
-                className="w-full pl-12 pr-4 py-3 bg-[var(--bg-card)] outline-none text-sm"
+                className="w-full min-h-[44px] pl-12 pr-4 py-3 bg-[var(--bg-card)] outline-none text-sm"
                 style={{
                   color: 'var(--text-primary)',
                   border: '3px solid var(--border-color)',
@@ -258,7 +259,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
         <button
           type="submit"
           disabled={isAnimating}
-          className="pixel-button w-full py-4 font-bold text-base disabled:opacity-50"
+          className="pixel-button w-full min-h-[48px] py-4 font-bold text-base disabled:opacity-50"
           style={{
             background: NEON_COLORS.GREEN,
             color: 'var(--text-primary)',

@@ -5,6 +5,7 @@
 
 import { useRef, useEffect, memo } from 'react';
 import gsap from 'gsap';
+import { prefersReducedMotion } from '../utils/motion';
 import type { PlayerInfoProps } from '../types';
 import { PLAYER_COLORS } from '../utils/constants';
 import { CollectedCards } from './CollectedCards';
@@ -39,7 +40,7 @@ function PlayerInfoComponent({
       });
 
       // Pulsing glow effect
-      gsap.to(glowRef.current, {
+      if (!prefersReducedMotion()) gsap.to(glowRef.current, {
         boxShadow: `0 0 30px ${playerColor}, 0 0 60px ${playerColor}40`,
         duration: 1,
         ease: 'power1.inOut',
@@ -95,7 +96,7 @@ function PlayerInfoComponent({
   return (
     <div
       ref={containerRef}
-      className="player-info relative flex flex-col gap-2 p-4"
+      className="player-info relative flex flex-col gap-2 p-4 lg:flex-1 lg:gap-6 lg:p-8"
       style={{
         background: isCurrentTurn ? playerColor : 'var(--bg-card)',
         border: '3px solid var(--border-color)',
@@ -140,7 +141,7 @@ function PlayerInfoComponent({
         <div className={`flex flex-col flex-1 ${isPlayer1 ? 'items-start' : 'items-end'}`}>
           {/* Name */}
           <span
-            className="text-xs md:text-sm font-bold uppercase"
+            className="text-xs md:text-sm lg:text-2xl font-bold uppercase"
             style={{
               color: isCurrentTurn ? 'var(--text-primary)' : 'var(--text-secondary)',
             }}
@@ -150,10 +151,10 @@ function PlayerInfoComponent({
 
           {/* Score */}
           <div className="flex items-center gap-2">
-            <span className="text-xs opacity-70">分數</span>
+            <span className="text-xs lg:text-base opacity-70">分數</span>
             <span
               ref={scoreRef}
-              className="text-xl md:text-2xl font-bold"
+              className="text-xl md:text-2xl lg:text-3xl font-bold"
             >
               {player.score}
             </span>

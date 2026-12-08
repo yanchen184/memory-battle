@@ -143,6 +143,7 @@ body {
   cursor: pointer;
   font-family: 'Press Start 2P', monospace;
   text-transform: uppercase;
+  min-height: 44px;
 }
 
 .pixel-button:hover {
@@ -279,6 +280,11 @@ body {
   :root {
     font-size: 14px;
   }
+
+  /* 牌高 = (視窗高 - 計時器、分數條與留白 300px) / 列數，寬度依 5:7 換算，上限 100px */
+  .game-board {
+    --card-width: min(100px, calc(((100dvh - 300px) / var(--board-rows, 4) - var(--card-gap)) * 5 / 7));
+  }
 }
 
 /* 🎮 Pixel Perfect Typography */
@@ -300,4 +306,11 @@ button, input, textarea {
 /* Keep smooth for card flips only */
 .card-flip-smooth {
   transition-timing-function: ease-in-out !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
