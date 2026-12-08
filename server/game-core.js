@@ -124,9 +124,8 @@ export function createGameServer({ lobby, reconnectGraceMs: RECONNECT_GRACE_MS, 
 
   function generateCards(gridSize) {
     const selectedSymbols = shuffleArray(CARD_SYMBOLS).slice(0, GRID_CONFIGS[gridSize].totalPairs);
-    const cards = selectedSymbols.flatMap((symbol, index) =>
-      [0, 1].map((copy) => ({
-        id: index * 2 + copy,
+    const cards = selectedSymbols.flatMap((symbol) =>
+      [0, 1].map(() => ({
         symbolId: symbol.id,
         symbol: symbol.symbol,
         isFlipped: false,
@@ -134,7 +133,8 @@ export function createGameServer({ lobby, reconnectGraceMs: RECONNECT_GRACE_MS, 
         matchedBy: null,
       }))
     );
-    return shuffleArray(cards);
+    // id 必須在洗牌後依位置配發：公開狀態會送出蓋著的牌的 id
+    return shuffleArray(cards).map((card, position) => ({ ...card, id: position }));
   }
 
   function send(ws, message) {

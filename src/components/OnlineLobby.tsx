@@ -113,7 +113,7 @@ export function OnlineLobby({ connectionState, lastError, onJoinGame, onBack, lo
 
   const backButton = (onClick: () => void, label: string) => (
     <button type="button" onClick={onClick}
-      className="w-full mt-4 py-3 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+      className="w-full mt-4 py-3 min-h-[44px] text-[var(--text-muted)] hover:text-[var(--text-primary)]">
       {label}
     </button>
   );

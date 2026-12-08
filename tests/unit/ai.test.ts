@@ -42,13 +42,27 @@ describe('AI', () => {
     }
   })
 
-  it('AI-4 easy 與 hard 的選擇相同，只差思考時間', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+  it('AI-4 難度只差記憶容量：輕鬆只記得最近 4 張，忘掉的配對不會去翻', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    const six = [...deck, card('d1', 4), card('d2', 4)]
     const pick = async (level: 'easy' | 'hard') => {
       const ai = new AIOpponent(level)
-      for (const c of deck.slice(0, 3)) ai.rememberCard(c.id, c.symbol, c.pairId)
-      return move(ai, deck)
+      for (const id of ['a1', 'a2', 'b1', 'c1', 'd1']) {
+        const c = six.find((x) => x.id === id)!
+        ai.rememberCard(c.id, c.symbol, c.pairId)
+      }
+      return move(ai, six)
     }
-    expect(await pick('easy')).toBe(await pick('hard'))
+    expect(await pick('hard')).toBe('a1')
+    // 輕鬆已忘掉 a1，未知牌為 a1/b2/c2/d2，隨機值 0.99 取最後一張
+    expect(await pick('easy')).toBe('d2')
+  })
+
+  it('AI-5 配對成功的牌移出記憶', async () => {
+    const ai = new AIOpponent('hard')
+    for (const c of deck) ai.rememberCard(c.id, c.symbol, c.pairId)
+    ai.rememberMatch(['a1', 'a2'])
+    const left = deck.map((c) => (c.pairId === 1 ? { ...c, isMatched: true } : c))
+    expect(await move(ai, left)).toBe('b1')
   })
 })

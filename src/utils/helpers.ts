@@ -16,10 +16,10 @@ export function generateId(): string {
 /**
  * Shuffles an array using Fisher-Yates algorithm
  */
-export function shuffleArray<T>(array: T[]): T[] {
+export function shuffleArray<T>(array: T[], rng: () => number = Math.random): T[] {
   const shuffled = [...array];
   for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
@@ -28,12 +28,12 @@ export function shuffleArray<T>(array: T[]): T[] {
 /**
  * Creates a deck of cards for the game
  */
-export function createCardDeck(gridSize: GridSize = '4x4'): CardData[] {
+export function createCardDeck(gridSize: GridSize = '4x4', rng: () => number = Math.random): CardData[] {
   const config: GridConfig = GRID_CONFIGS[gridSize];
   const { totalPairs } = config;
 
   // Select random symbols for the pairs
-  const availableSymbols = shuffleArray([...CARD_SYMBOLS]).slice(0, totalPairs);
+  const availableSymbols = shuffleArray([...CARD_SYMBOLS], rng).slice(0, totalPairs);
 
   // Create pairs
   const cards: CardData[] = [];
@@ -41,7 +41,7 @@ export function createCardDeck(gridSize: GridSize = '4x4'): CardData[] {
     // Create two cards for each symbol (a pair)
     for (let i = 0; i < 2; i++) {
       cards.push({
-        id: generateId(),
+        id: '',
         pairId: symbolData.id,
         symbol: symbolData.symbol,
         isFlipped: false,
@@ -51,8 +51,9 @@ export function createCardDeck(gridSize: GridSize = '4x4'): CardData[] {
     }
   });
 
-  // Shuffle and return
-  return shuffleArray(cards);
+  // 洗牌後依位置配發 id，id 不帶配對資訊
+  const batch = generateId();
+  return shuffleArray(cards, rng).map((card, position) => ({ ...card, id: `${batch}-${position}` }));
 }
 
 /**

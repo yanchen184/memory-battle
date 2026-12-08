@@ -5,6 +5,7 @@
 
 import { useRef, useEffect, memo, useCallback } from 'react';
 import gsap from 'gsap';
+import { prefersReducedMotion } from '../utils/motion';
 import { VictoryScreenProps } from '../types';
 import { NEON_COLORS } from '../utils/constants';
 import { randomInRange, randomColor } from '../utils/helpers';
@@ -119,7 +120,7 @@ function VictoryScreenComponent({
 
     // Continuous title glow
     const title = titleRef.current;
-    gsap.to(title, {
+    if (!prefersReducedMotion()) gsap.to(title, {
       textShadow: isDraw
         ? `0 0 30px ${NEON_COLORS.YELLOW}, 0 0 60px ${NEON_COLORS.YELLOW}`
         : `0 0 30px ${NEON_COLORS.GREEN}, 0 0 60px ${NEON_COLORS.GREEN}`,
@@ -137,7 +138,7 @@ function VictoryScreenComponent({
 
   // Fireworks loop
   useEffect(() => {
-    if (!fireworksRef.current) return;
+    if (!fireworksRef.current || prefersReducedMotion()) return;
 
     const interval = setInterval(() => {
       const x = randomInRange(100, window.innerWidth - 100);

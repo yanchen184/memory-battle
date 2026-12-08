@@ -3,8 +3,9 @@
  * @version 1.0.0
  */
 
-import { useRef, useEffect, memo } from 'react';
+import { useRef, useEffect, memo, type CSSProperties } from 'react';
 import gsap from 'gsap';
+import { prefersReducedMotion } from '../utils/motion';
 import { Card } from './Card';
 import type { GameBoardProps } from '../types';
 
@@ -23,7 +24,7 @@ function GameBoardComponent({
 
   // Initial animation - cards fly in
   useEffect(() => {
-    if (!boardRef.current || cardsRef.current.length === 0) return;
+    if (!boardRef.current || cardsRef.current.length === 0 || prefersReducedMotion()) return;
 
     // Reset cards position
     gsap.set(cardsRef.current.filter(Boolean), {
@@ -68,11 +69,13 @@ function GameBoardComponent({
       className="game-board glass-panel p-4 md:p-6 lg:p-8"
       style={{
         display: 'grid',
-        gridTemplateColumns: `repeat(${gridCols}, var(--card-width))`,
+        '--board-rows': Math.ceil(cards.length / gridCols),
+        gridTemplateColumns: `repeat(${gridCols}, minmax(0, var(--card-width)))`,
+        maxWidth: '100%',
         gap: 'var(--card-gap)',
         justifyContent: 'center',
         alignContent: 'center',
-      }}
+      } as CSSProperties}
     >
       {cards.map((card, index) => (
         <div

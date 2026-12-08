@@ -6,12 +6,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Lobby } from '../components/Lobby';
 import { MatchView } from '../components/MatchView';
 import { useGameState } from '../hooks/useGameState';
-import { AIOpponent } from '../utils/ai';
+import { AIOpponent, AI_DIFFICULTY_LABEL, type AIDifficulty } from '../utils/ai';
 import { buildGameRecord } from '../utils/gameHistory';
 import { toVictoryData } from '../utils/victory';
 import type { GridSize } from '../types';
 
-const AI_NAME = 'AI 🤖';
+const aiName = (difficulty: AIDifficulty) => `AI・${AI_DIFFICULTY_LABEL[difficulty].name} 🤖`;
 const AI_MOVE_DELAY_MS = 300;
 
 interface LocalMatchProps {
@@ -23,23 +23,29 @@ interface Setup {
   player1Name: string;
   player2Name: string;
   gridSize: GridSize;
+  aiDifficulty: AIDifficulty;
 }
 
 export function LocalMatch({ mode, onExit }: LocalMatchProps) {
   const { gameState, startedAt, endedAt, startGame, flipCard, resetGame, isProcessing } = useGameState();
-  const [ai] = useState(() => (mode === 'ai' ? new AIOpponent('hard') : null));
   const [setup, setSetup] = useState<Setup | null>(null);
+  const ai = useMemo(
+    () => (mode === 'ai' && setup ? new AIOpponent(setup.aiDifficulty) : null),
+    [mode, setup]
+  );
   const { phase, cards, flippedCards, currentTurn, players } = gameState;
 
   const begin = useCallback((next: Setup) => {
-    setSetup(next);
-    ai?.clearMemory();
+    setSetup({ ...next });
     startGame(next.player1Name, next.player2Name, next.gridSize);
-  }, [ai, startGame]);
+  }, [startGame]);
 
-  const handleStart = useCallback((player1Name: string, player2Name: string, gridSize: GridSize) => {
-    begin({ player1Name, player2Name: ai ? AI_NAME : player2Name, gridSize });
-  }, [ai, begin]);
+  const handleStart = useCallback(
+    (player1Name: string, player2Name: string, gridSize: GridSize, aiDifficulty: AIDifficulty) => {
+      begin({ player1Name, player2Name: mode === 'ai' ? aiName(aiDifficulty) : player2Name, gridSize, aiDifficulty });
+    },
+    [begin, mode]
+  );
 
   const handlePlayAgain = useCallback(() => {
     if (setup) begin(setup);
@@ -56,13 +62,15 @@ export function LocalMatch({ mode, onExit }: LocalMatchProps) {
     flipCard(cardId);
   }, [ai, currentTurn, flipCard, isProcessing]);
 
-  // AI 記住所有翻開過與已配對的牌
+  // AI 看到每一張新翻開的牌（雙方翻的都算），配對成功的牌移出記憶
   useEffect(() => {
     if (!ai || phase !== 'PLAYING') return;
-    cards.forEach((card) => {
-      if (card.isFlipped || card.isMatched) ai.rememberCard(card.id, card.symbol, card.pairId);
-      if (card.isMatched) ai.rememberMatch(card.pairId);
-    });
+    const shown = cards.find((card) => card.id === flippedCards[flippedCards.length - 1]);
+    if (shown) ai.rememberCard(shown.id, shown.symbol, shown.pairId);
+  }, [ai, cards, flippedCards, phase]);
+
+  useEffect(() => {
+    if (ai && phase === 'PLAYING') ai.rememberMatch(cards.filter((card) => card.isMatched).map((card) => card.id));
   }, [ai, cards, phase]);
 
   useEffect(() => {

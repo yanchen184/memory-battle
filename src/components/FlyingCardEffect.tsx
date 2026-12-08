@@ -5,6 +5,7 @@
 
 import { useRef, useEffect, memo } from 'react';
 import gsap from 'gsap';
+import { prefersReducedMotion } from '../utils/motion';
 import { PLAYER_COLORS } from '../utils/constants';
 
 interface FlyingCardEffectProps {
@@ -29,6 +30,10 @@ function FlyingCardEffectComponent({
 
   useEffect(() => {
     if (!cardRef.current) return;
+    if (prefersReducedMotion()) {
+      onComplete?.();
+      return;
+    }
 
     // Calculate target position (player info area)
     // Player 1 is on the left, Player 2 is on the right

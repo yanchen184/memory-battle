@@ -54,12 +54,12 @@ export function MatchView({
   const [first, second] = top.playerNumber === 1 ? [top, bottom] : [bottom, top];
 
   return (
-    <div className="game-container min-h-screen flex flex-col">
-      <header className="game-header-opponent p-3 md:p-6 border-b border-[var(--border-color)]">
+    <div className="game-container min-h-screen flex flex-col lg:flex-row lg:items-center">
+      <header className="game-header-opponent p-3 md:p-6 border-b border-[var(--border-color)] lg:border-b-0 lg:w-[380px] lg:shrink-0 lg:pl-20 lg:pr-6">
         <SeatRow seat={top} />
       </header>
 
-      <main className="game-main flex-1 flex flex-col items-center justify-center p-3 md:p-6">
+      <main className="game-main flex-1 flex flex-col items-center justify-center p-3 md:p-6 min-w-0">
         {notice}
         <div className="mb-4">
           <Timer timeLeft={timeLeft} maxTime={GAME_CONFIG.TURN_TIME_LIMIT}
@@ -72,11 +72,11 @@ export function MatchView({
         </div>
       </main>
 
-      <footer className="game-footer-player p-3 md:p-6 border-t border-[var(--border-color)]">
+      <footer className="game-footer-player p-3 md:p-6 border-t border-[var(--border-color)] lg:border-t-0 lg:w-[380px] lg:shrink-0 lg:pr-20 lg:pl-6">
         <SeatRow seat={bottom} />
         <div className="mt-2 text-center">
-          <p className="text-xs text-[var(--text-muted)]">{footerText}</p>
-          <button onClick={onExit} className="mt-2 px-4 py-2 text-xs text-[var(--neon-pink)] hover:underline">
+          <p className="text-xs lg:text-sm text-[var(--text-muted)]">{footerText}</p>
+          <button onClick={onExit} className="mt-2 min-h-[44px] px-4 py-2 text-xs lg:text-sm text-[var(--neon-pink)] hover:underline">
             {exitLabel}
           </button>
         </div>

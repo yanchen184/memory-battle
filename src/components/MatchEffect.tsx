@@ -5,6 +5,7 @@
 
 import { useRef, useEffect, memo } from 'react';
 import gsap from 'gsap';
+import { prefersReducedMotion } from '../utils/motion';
 import { NEON_COLORS } from '../utils/constants';
 import { randomInRange, randomColor } from '../utils/helpers';
 
@@ -28,6 +29,10 @@ function MatchEffectComponent({
 
   useEffect(() => {
     if (!containerRef.current) return;
+    if (prefersReducedMotion()) {
+      onComplete?.();
+      return;
+    }
 
     const particleCount = isSuccess ? 20 : 8;
     const colors = isSuccess

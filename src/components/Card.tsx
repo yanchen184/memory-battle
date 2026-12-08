@@ -9,6 +9,9 @@ import type { CardProps } from '../types';
 import { PLAYER_COLORS } from '../utils/constants';
 import { soundManager } from '../utils/sound';
 
+/** 牌面寬高比 5:7，與 index.css 的 --card-width／--card-height 比例一致。 */
+const CARD_ASPECT_RATIO = '5 / 7';
+
 /**
  * Simplified pixel-style card with flip animation
  */
@@ -149,8 +152,8 @@ function CardComponent({
       className="card-container relative"
       onClick={handleClick}
       style={{
-        width: 'var(--card-width)',
-        height: 'var(--card-height)',
+        width: '100%',
+        aspectRatio: CARD_ASPECT_RATIO,
         perspective: '1000px',
         cursor: disabled || isRevealed ? 'default' : 'pointer',
       }}

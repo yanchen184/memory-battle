@@ -39,7 +39,7 @@ function CollectedCardsComponent({ player, playerNumber }: CollectedCardsProps) 
           minHeight: '40px',
         }}
       >
-        <span className="text-xs opacity-30">No cards</span>
+        <span className="text-xs lg:text-sm opacity-30">尚未配對</span>
       </div>
     );
   }

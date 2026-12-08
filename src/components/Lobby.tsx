@@ -5,11 +5,15 @@
 
 import { useState, useRef, useEffect, memo } from 'react';
 import gsap from 'gsap';
+import { prefersReducedMotion } from '../utils/motion';
 import { LobbyProps, GridSize } from '../types';
 import { NEON_COLORS, DEFAULT_PLAYER, GRID_CONFIGS } from '../utils/constants';
+import { AI_DIFFICULTY_LABEL, type AIDifficulty } from '../utils/ai';
+
+const AI_LEVELS: AIDifficulty[] = ['easy', 'medium', 'hard'];
 
 interface ExtendedLobbyProps extends Omit<LobbyProps, 'onStartGame'> {
-  onStartGame: (player1Name: string, player2Name: string, gridSize: GridSize) => void;
+  onStartGame: (player1Name: string, player2Name: string, gridSize: GridSize, aiDifficulty: AIDifficulty) => void;
   isAIMode?: boolean; // 是否為 AI 模式
 }
 
@@ -21,6 +25,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
   const [player1Name, setPlayer1Name] = useState('');
   const [player2Name, setPlayer2Name] = useState('');
   const [gridSize, setGridSize] = useState<GridSize>('4x4');
+  const [aiDifficulty, setAIDifficulty] = useState<AIDifficulty>('medium');
   const [isAnimating, setIsAnimating] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -50,7 +55,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
 
     // Title glow loop
     const title = titleRef.current;
-    gsap.to(title, {
+    if (!prefersReducedMotion()) gsap.to(title, {
       textShadow: `0 0 30px ${NEON_COLORS.CYAN}, 0 0 60px ${NEON_COLORS.CYAN}40`,
       duration: 2,
       repeat: -1,
@@ -85,13 +90,15 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
       onStartGame(
         player1Name || '玩家',
         'AI 🤖',
-        gridSize
+        gridSize,
+        aiDifficulty
       );
     } else {
       onStartGame(
         player1Name || DEFAULT_PLAYER.NAMES[0],
         player2Name || DEFAULT_PLAYER.NAMES[1],
-        gridSize
+        gridSize,
+        aiDifficulty
       );
     }
   };
@@ -117,7 +124,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
 
       <p className="text-[var(--text-secondary)] text-center mb-8 max-w-md text-xs leading-relaxed">
         {isAIMode 
-          ? 'AI 擁有完美記憶！' 
+          ? '選擇 AI 記得幾張牌，挑戰你的記憶力！'
           : '配對相同卡片！'
         }
       </p>
@@ -147,7 +154,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
               onChange={(e) => setPlayer1Name(e.target.value)}
               placeholder="輸入名字..."
               maxLength={12}
-              className="w-full pl-12 pr-4 py-3 bg-[var(--bg-card)] outline-none text-sm"
+              className="w-full min-h-[44px] pl-12 pr-4 py-3 bg-[var(--bg-card)] outline-none text-sm"
               style={{
                 color: 'var(--text-primary)',
                 border: '3px solid var(--border-color)',
@@ -177,7 +184,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
                 onChange={(e) => setPlayer2Name(e.target.value)}
                 placeholder="輸入名字..."
                 maxLength={12}
-                className="w-full pl-12 pr-4 py-3 bg-[var(--bg-card)] outline-none text-sm"
+                className="w-full min-h-[44px] pl-12 pr-4 py-3 bg-[var(--bg-card)] outline-none text-sm"
                 style={{
                   color: 'var(--text-primary)',
                   border: '3px solid var(--border-color)',
@@ -188,25 +195,36 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
           </div>
         )}
 
-        {/* AI 對手提示 - 只在 AI 模式顯示 */}
+        {/* AI 難度 - 只在 AI 模式顯示 */}
         {isAIMode && (
-          <div className="mb-6 p-4" style={{
-            background: NEON_COLORS.GREEN,
-            border: '3px solid var(--border-color)',
-            boxShadow: 'var(--shadow-pixel)',
-          }}>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-bold text-[var(--text-primary)]">
-                  你的對手
-                </p>
-                <p className="text-xs opacity-70 mt-1">
-                  完美記憶 AI
-                </p>
-              </div>
-              <div className="text-4xl">🤖</div>
+          <fieldset className="mb-6">
+            <legend className="block text-sm font-medium mb-3 text-[var(--text-secondary)]">
+              AI 難度
+            </legend>
+            <div className="grid grid-cols-3 gap-3">
+              {AI_LEVELS.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  aria-pressed={aiDifficulty === level}
+                  onClick={() => setAIDifficulty(level)}
+                  className={`pixel-button min-h-[44px] p-3 text-center text-xs ${
+                    aiDifficulty === level ? '' : 'opacity-60 hover:opacity-100'
+                  }`}
+                  style={{
+                    background: aiDifficulty === level ? NEON_COLORS.GREEN : 'var(--bg-card)',
+                    borderColor: aiDifficulty === level ? NEON_COLORS.PURPLE : 'var(--border-color)',
+                    color: aiDifficulty === level ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <span className="block text-base font-bold">{AI_DIFFICULTY_LABEL[level].name}</span>
+                </button>
+              ))}
             </div>
-          </div>
+            <p className="mt-2 text-xs text-[var(--text-secondary)]" aria-live="polite">
+              🤖 {AI_DIFFICULTY_LABEL[aiDifficulty].hint}
+            </p>
+          </fieldset>
         )}
 
         {/* Grid Size Selection */}
@@ -219,8 +237,9 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
               <button
                 key={option.size}
                 type="button"
+                aria-pressed={gridSize === option.size}
                 onClick={() => setGridSize(option.size)}
-                className={`pixel-button p-3 text-center text-xs ${
+                className={`pixel-button min-h-[44px] p-3 text-center text-xs ${
                   gridSize === option.size ? '' : 'opacity-60 hover:opacity-100'
                 }`}
                 style={{
@@ -240,7 +259,7 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
         <button
           type="submit"
           disabled={isAnimating}
-          className="pixel-button w-full py-4 font-bold text-base disabled:opacity-50"
+          className="pixel-button w-full min-h-[48px] py-4 font-bold text-base disabled:opacity-50"
           style={{
             background: NEON_COLORS.GREEN,
             color: 'var(--text-primary)',
@@ -249,11 +268,6 @@ function LobbyComponent({ onStartGame, isAIMode = false }: ExtendedLobbyProps) {
           {isAnimating ? '啟動中...' : '🎮 開始遊戲'}
         </button>
       </form>
-
-      {/* Version */}
-      <p className="mt-8 text-xs text-[var(--text-muted)]">
-        記憶翻牌對戰 v2.0.0
-      </p>
     </div>
   );
 }

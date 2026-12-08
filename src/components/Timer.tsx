@@ -5,6 +5,7 @@
 
 import { useRef, useEffect, memo } from 'react';
 import gsap from 'gsap';
+import { prefersReducedMotion } from '../utils/motion';
 import type { TimerProps } from '../types';
 import { soundManager } from '../utils/sound';
 
@@ -29,7 +30,7 @@ function TimerComponent({ timeLeft, maxTime, isWarning }: TimerProps) {
         soundManager.playTimerWarning();
       }
 
-      gsap.to(container, {
+      if (!prefersReducedMotion()) gsap.to(container, {
         opacity: 0.7,
         duration: 0.2,
         ease: 'steps(2)',
@@ -61,12 +62,11 @@ function TimerComponent({ timeLeft, maxTime, isWarning }: TimerProps) {
   return (
     <div
       ref={containerRef}
-      className="timer flex flex-col items-center gap-2 p-4"
+      className="timer flex flex-col items-center gap-2 p-4 w-[120px] lg:w-[150px]"
       style={{
         background: 'var(--bg-card)',
         border: '3px solid var(--border-color)',
         boxShadow: 'var(--shadow-pixel)',
-        width: '120px',
       }}
     >
       {/* Time display */}
