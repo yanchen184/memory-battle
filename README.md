@@ -41,6 +41,8 @@
 ### 線上遊玩
 直接訪問：https://memory.yanchen.app/
 
+影片：[驗收（雙視角）](https://memory.yanchen.app/media/memory-battle-acceptance.mp4)・[宣傳（57 秒）](https://memory.yanchen.app/media/memory-battle-promo.mp4)・[播放頁](https://html.yanchen.app/memory-battle-videos/)
+
 ### 本地開發
 
 ```bash
