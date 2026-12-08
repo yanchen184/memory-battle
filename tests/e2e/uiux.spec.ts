@@ -44,6 +44,14 @@ async function expectBoardAndSeatsInView(page: Page): Promise<void> {
   }
 }
 
+/** 發牌飛入動畫結束：每張牌 opacity 1 且沒有縮放位移。 */
+async function waitForDeal(page: Page): Promise<void> {
+  await expect.poll(() => page.locator('.card-wrapper').evaluateAll((els) => els.every((el) => {
+    const style = getComputedStyle(el)
+    return style.opacity === '1' && (style.transform === 'none' || style.transform === 'matrix(1, 0, 0, 1, 0, 0)')
+  }))).toBe(true)
+}
+
 async function playAiToEnd(page: Page): Promise<void> {
   const again = page.getByRole('button', { name: '再玩一次' })
   const seen = new Map<number, string>()
@@ -75,6 +83,7 @@ for (const { name, ...options } of VIEWPORTS) {
 
       await page.getByRole('button', { name: '開始遊戲' }).click()
       await expect(page.locator('[data-card-id]')).toHaveCount(16)
+      await waitForDeal(page)
       if (name === 'desktop') await expectBoardAndSeatsInView(page)
       await audit(page, `${name}-03-board`)
 
@@ -103,6 +112,7 @@ for (const { name, ...options } of VIEWPORTS) {
       await page.locator('#player1').fill('尊上')
       await page.getByRole('button', { name: '開始遊戲' }).click()
       await expect(page.locator('[data-card-id]')).toHaveCount(36)
+      await waitForDeal(page)
       if (name === 'desktop') await expectBoardAndSeatsInView(page)
       await audit(page, `${name}-08-board-6x6`)
     })
