@@ -88,11 +88,26 @@ HEAD 的正式建置 SHALL 可從選單進入本地雙人、玩到結算，並�
 - **WHEN** 以 390×844 觸控裝置開啟首頁、本地對局、結算與線上對局
 - **THEN** 頁面寬度不超過 390px；「▶ 你的回合」位於玩家卡陰影之外，房號列在它下方
 
+### Requirement: 桌機一屏與點擊目標
+寬度 ≥ 1025px 時，對局畫面 SHALL 以左右玩家面板夾中央棋盤排列，牌高依視窗高與列數計算（`src/index.css:284-287`），不捲動就看得到整個棋盤與雙方面板。按鈕、輸入框與牌 SHALL 至少 44×44px。
+
+#### Scenario: 桌機與手機完整流程（UX）
+- **WHEN** 以 1440×900 與 390×844 走首頁、選難度、對局、結算、再玩一次、回首頁，以及 6x6 棋盤
+- **THEN** 每個畫面點擊目標都 ≥ 44px、不橫向捲動；桌機的棋盤與雙方面板都在視窗內
+
+### Requirement: 減少動態
+系統設定減少動態時，系統 SHALL 不做牌的飛入、面板脈動、計時器閃爍、標題光暈與勝利彩帶（`src/utils/motion.ts`）。
+
+#### Scenario: 減少動態開局（UX-motion）
+- **WHEN** 以 `prefers-reduced-motion: reduce` 開局
+- **THEN** 所有牌一開始就完整顯示（opacity 1）
+
 ## Evidence and limits
 
 | 條件 | 測試 | 狀態 |
 |---|---|---|
 | LOC-1～LOC-11 | `tests/unit/local-game.test.tsx` | 通過 |
 | UI-2、UI-5 | `tests/e2e/game.spec.ts` | 通過（HEAD 正式建置） |
+| UX、UX-motion | `tests/e2e/uiux.spec.ts` | 通過（HEAD 正式建置） |
 
 - 未測：音效。

@@ -31,6 +31,10 @@
 - **WHEN** 遊戲開始
 - **THEN** 訊息不含未翻開牌的圖案
 
+#### Scenario: 牌 id 不洩漏配對（SRV-2b）
+- **WHEN** 伺服器發牌
+- **THEN** 牌 id 等於洗牌後的位置（`server/game-core.js:137`），不能從 id 推出哪兩張是一對
+
 ### Requirement: 操作檢查
 伺服器 SHALL 拒絕不合法的翻牌。
 
