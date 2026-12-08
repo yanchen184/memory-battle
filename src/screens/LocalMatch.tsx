@@ -107,7 +107,7 @@ export function LocalMatch({ mode, onExit }: LocalMatchProps) {
   }
 
   const [player1, player2] = players;
-  const victoryData = phase === 'GAME_OVER' ? toVictoryData(player1, player2, record) : null;
+  const victoryData = phase === 'GAME_OVER' ? toVictoryData(player1, player2, record, { viewerIsFirst: mode === 'ai' }) : null;
 
   return (
     <MatchView
