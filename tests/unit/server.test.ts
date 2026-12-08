@@ -104,6 +104,12 @@ describe('repo 內 server', () => {
     expect(cards).not.toMatch(/"symbolId":\d/)
   })
 
+  it('SRV-2b 蓋著的牌 id 等於位置，不能從 id 推出配對', async () => {
+    const { started } = await startGame()
+    const ids = (started.roomState as { cards: { id: number }[] }).cards.map((c) => c.id)
+    expect(ids).toEqual(ids.map((_, position) => position))
+  })
+
   it('SRV-3 非自己回合、超界索引與未入房都會被拒絕', async () => {
     const { players } = await startGame()
     players[1].send('FLIP_CARD', { cardIndex: 0 })

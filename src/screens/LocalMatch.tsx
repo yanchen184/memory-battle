@@ -56,13 +56,15 @@ export function LocalMatch({ mode, onExit }: LocalMatchProps) {
     flipCard(cardId);
   }, [ai, currentTurn, flipCard, isProcessing]);
 
-  // AI 記住所有翻開過與已配對的牌
+  // AI 看到每一張新翻開的牌（雙方翻的都算），配對成功的牌移出記憶
   useEffect(() => {
     if (!ai || phase !== 'PLAYING') return;
-    cards.forEach((card) => {
-      if (card.isFlipped || card.isMatched) ai.rememberCard(card.id, card.symbol, card.pairId);
-      if (card.isMatched) ai.rememberMatch(card.pairId);
-    });
+    const shown = cards.find((card) => card.id === flippedCards[flippedCards.length - 1]);
+    if (shown) ai.rememberCard(shown.id, shown.symbol, shown.pairId);
+  }, [ai, cards, flippedCards, phase]);
+
+  useEffect(() => {
+    if (ai && phase === 'PLAYING') ai.rememberMatch(cards.filter((card) => card.isMatched).map((card) => card.id));
   }, [ai, cards, phase]);
 
   useEffect(() => {
