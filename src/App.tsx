@@ -10,7 +10,7 @@ import { OnlineMatch } from './screens/OnlineMatch';
 
 const MODES = [
   { path: '/local', icon: '🎮', label: '本地雙人對戰', color: '#6eb5ff' },
-  { path: '/ai', icon: '🤖', label: '挑戰完美 AI', color: '#6bcf7f' },
+  { path: '/ai', icon: '🤖', label: '挑戰 AI', color: '#6bcf7f' },
   { path: '/online', icon: '🌐', label: '線上對戰', color: '#ff6b9d' },
 ] as const;
 

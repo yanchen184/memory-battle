@@ -39,7 +39,7 @@ async function shootResult(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `${SHOTS}/${name}.png` })
 }
 
-async function startLocal(page: Page, mode: '本地雙人對戰' | '挑戰完美 AI'): Promise<void> {
+async function startLocal(page: Page, mode: '本地雙人對戰' | '挑戰 AI'): Promise<void> {
   await page.goto(APP)
   await page.getByRole('button', { name: mode }).click()
   await page.locator('#player1').fill('甲')
@@ -73,7 +73,7 @@ test('UI-1 HEAD 首頁打得開，三種模式與戰績區都在', async ({ page
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(APP)
-  for (const name of ['本地雙人對戰', '挑戰完美 AI', '線上對戰']) {
+  for (const name of ['本地雙人對戰', '挑戰 AI', '線上對戰']) {
     await expect(page.getByRole('button', { name })).toBeVisible()
   }
   await expect(page.getByTestId('history-panel')).toContainText('還沒有戰績')
@@ -107,7 +107,7 @@ test('UI-2 本地雙人玩到結算存一筆戰績，再玩一局後回選單看
 })
 
 test('UI-3 與 AI 對戰玩到結算，戰績記為 AI 模式', async ({ page }) => {
-  await startLocal(page, '挑戰完美 AI')
+  await startLocal(page, '挑戰 AI')
   await playToEnd([page])
   await shootResult(page, 'ai-end')
   expect((await history(page)).map((r) => r.mode)).toEqual(['ai'])

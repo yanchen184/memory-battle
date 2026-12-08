@@ -30,4 +30,16 @@ describe('HashRouter 路由', () => {
     await waitFor(() => expect(document.querySelector('#player1')).toBeTruthy())
     expect(document.querySelector('#player2')).toBeNull()
   })
+
+  it('RTE-4 AI 難度預設普通，可改選輕鬆，開局後對手名稱帶難度', async () => {
+    window.location.hash = '#/ai'
+    render(<App />)
+    const normal = await screen.findByRole('button', { name: '普通' })
+    expect(normal.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: '輕鬆' }))
+    expect(screen.getByRole('button', { name: '輕鬆' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText(/只記得最近 4 張牌/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /開始遊戲/ }))
+    expect((await screen.findAllByText(/AI・輕鬆/, {}, { timeout: 3000 })).length).toBeGreaterThan(0)
+  })
 })
