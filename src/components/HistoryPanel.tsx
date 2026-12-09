@@ -5,17 +5,30 @@
 import { useState } from 'react';
 import { gameHistory, type GameRecord } from '../utils/gameHistory';
 
-const RECENT_COUNT = 5;
+const RECENT_COUNT = 3;
 
 const MODE_LABEL: Record<GameRecord['mode'], string> = {
-  local: '本地',
+  local: '本地雙人',
   ai: 'AI',
   online: '線上',
 };
 
-function resultLabel(record: GameRecord): string {
-  if (record.winner === 'draw') return '平手';
-  return `${record.winner === 'player1' ? record.player1.name : record.player2.name} 勝`;
+const OUTCOME_COLOR = { win: '#2e9e4f', lose: '#e0457b', neutral: 'var(--text-muted)' } as const;
+
+/** AI 與線上的 player1 是本機玩家，顯示勝／敗／平；本地雙人沒有「本機視角」，顯示勝者名字。 */
+function outcome(record: GameRecord): { text: string; color: string } {
+  if (record.winner === 'draw') return { text: record.mode === 'local' ? '平手' : '平', color: OUTCOME_COLOR.neutral };
+  if (record.mode === 'local') {
+    const winner = record.winner === 'player1' ? record.player1.name : record.player2.name;
+    return { text: `${winner} 勝`, color: OUTCOME_COLOR.win };
+  }
+  return record.winner === 'player1'
+    ? { text: '勝', color: OUTCOME_COLOR.win }
+    : { text: '敗', color: OUTCOME_COLOR.lose };
+}
+
+function modeLabel(record: GameRecord): string {
+  return record.mode === 'ai' ? record.player2.name : MODE_LABEL[record.mode];
 }
 
 function formatDuration(seconds: number): string {
@@ -36,33 +49,33 @@ export function HistoryPanel() {
 
   return (
     <section aria-labelledby="history-title" data-testid="history-panel"
-      className="w-full max-w-md mt-8 p-4"
-      style={{ background: 'var(--bg-card)', border: '3px solid var(--border-color)' }}>
-      <div className="flex items-baseline justify-between mb-3">
-        <h2 id="history-title" className="text-base font-bold">最近戰績</h2>
-        <span className="text-xs text-[var(--text-muted)]">
-          共 {stats.totalGames} 場 · 玩家 1 勝 {stats.wins} / 敗 {stats.losses} / 和 {stats.draws}
+      className="font-cjk w-full mt-5 px-4 py-3"
+      style={{ background: 'var(--bg-card)', border: '3px solid var(--border-color)', boxShadow: 'var(--shadow-pixel)' }}>
+      <div className="flex items-baseline justify-between gap-3 pb-2 border-b-2 border-[var(--border-color)]">
+        <h2 id="history-title" className="text-lg font-black">最近戰績</h2>
+        <span className="text-xs text-[var(--text-muted)] text-right">
+          本機紀錄 · 共 {stats.totalGames} 場 · {stats.wins} 勝 {stats.losses} 敗 {stats.draws} 和
         </span>
       </div>
 
       {recent.length === 0 ? (
-        <p className="text-sm text-[var(--text-muted)]">還沒有戰績，完成一局後會記在這台裝置上。</p>
+        <p className="pt-3 text-sm text-[var(--text-muted)]">還沒有戰績，完成一局後會記在這台裝置上。</p>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {recent.map((record) => (
-            <li key={record.id} data-testid="history-row"
-              className="flex items-center justify-between gap-3 text-sm py-2 border-t border-[var(--border-color)] first:border-t-0">
-              <div className="min-w-0">
-                <p className="font-bold truncate">
-                  {record.player1.name} {record.player1.score} : {record.player2.score} {record.player2.name}
-                </p>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {MODE_LABEL[record.mode]} · {record.gridSize} · {formatDuration(record.duration)} · {dateFormat.format(record.timestamp)}
-                </p>
-              </div>
-              <span className="shrink-0 text-xs font-bold">{resultLabel(record)}</span>
-            </li>
-          ))}
+        <ul>
+          {recent.map((record) => {
+            const result = outcome(record);
+            return (
+              <li key={record.id} data-testid="history-row"
+                title={`${record.player1.name} ${record.player1.score} : ${record.player2.score} ${record.player2.name} · ${formatDuration(record.duration)} · ${dateFormat.format(record.timestamp)}`}
+                className="grid grid-cols-[1fr_auto_minmax(3.5rem,auto)] items-center gap-x-3 py-2 text-base md:text-lg border-t border-[var(--border-color)] first:border-t-0 font-bold">
+                <span className="min-w-0 truncate">{modeLabel(record)} {record.gridSize.replace('x', '×')}</span>
+                <span className="px-3 border-x-2 border-[var(--border-color)] tabular-nums">
+                  {record.player1.score} 對 {record.player2.score}
+                </span>
+                <span className="whitespace-nowrap text-center" style={{ color: result.color }}>{result.text}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

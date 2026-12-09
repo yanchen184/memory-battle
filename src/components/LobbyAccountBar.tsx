@@ -8,9 +8,20 @@ interface LobbyAccountBarProps {
   account: LobbyAccount;
   onLogin: () => void;
   onLogout: () => void;
+  /** 外框的寬度與外距；預設是線上大廳的窄版 */
+  className?: string;
 }
 
 const linkButton = 'pixel-button shrink-0 px-3 py-2 text-xs font-bold';
+
+function Avatar({ label }: { label: string }) {
+  return (
+    <span aria-hidden className="shrink-0 w-11 h-11 flex items-center justify-center text-lg font-bold"
+      style={{ background: '#6eb5ff', border: '3px solid var(--border-color)' }}>
+      {label}
+    </span>
+  );
+}
 
 function content({ account, onLogin, onLogout }: LobbyAccountBarProps) {
   switch (account.status) {
@@ -19,7 +30,8 @@ function content({ account, onLogin, onLogout }: LobbyAccountBarProps) {
     case 'verified':
       return (
         <>
-          <span className="min-w-0">
+          <Avatar label={account.user.name.slice(0, 1)} />
+          <span className="min-w-0 flex-1">
             <span className="block truncate font-bold" data-testid="lobby-account-name">{account.user.name}</span>
             <span className="block text-xs" style={{ color: '#3e9e52' }}>✓ 伺服器已驗證大廳帳號</span>
           </span>
@@ -31,7 +43,8 @@ function content({ account, onLogin, onLogout }: LobbyAccountBarProps) {
     case 'error':
       return (
         <>
-          <span className="min-w-0 text-xs font-bold" style={{ color: '#c2185b' }}>{account.message}</span>
+          <Avatar label="!" />
+          <span className="min-w-0 flex-1 font-bold" style={{ color: '#c2185b' }}>{account.message}</span>
           <button type="button" onClick={onLogin} className={linkButton} style={{ background: '#ffd166' }}>
             重新登入
           </button>
@@ -40,7 +53,8 @@ function content({ account, onLogin, onLogout }: LobbyAccountBarProps) {
     case 'guest':
       return (
         <>
-          <span className="min-w-0">
+          <Avatar label="?" />
+          <span className="min-w-0 flex-1">
             <span className="block font-bold">訪客</span>
             <span className="block text-xs text-[var(--text-muted)]">登入後以大廳帳號名稱入座</span>
           </span>
@@ -55,8 +69,8 @@ function content({ account, onLogin, onLogout }: LobbyAccountBarProps) {
 export function LobbyAccountBar(props: LobbyAccountBarProps) {
   return (
     <div data-testid="lobby-account" data-status={props.account.status} aria-live="polite"
-      className="mb-4 w-full max-w-md flex items-center justify-between gap-3 px-4 py-3 text-sm bg-[var(--bg-card)]"
-      style={{ border: '3px solid var(--border-color)' }}>
+      className={`${props.className ?? 'mb-4 max-w-md text-sm'} w-full flex items-center justify-between gap-3 px-4 py-3 bg-[var(--bg-card)]`}
+      style={{ border: '3px solid var(--border-color)', boxShadow: 'var(--shadow-pixel)' }}>
       {content(props)}
     </div>
   );

@@ -134,6 +134,13 @@ body {
   box-shadow: var(--shadow-pixel);
 }
 
+/* 中英數混排用同一套字型：Press Start 2P 沒有中文字形，混排時英數會比中文大一截 */
+.font-cjk,
+.font-cjk .pixel-button,
+.pixel-button.font-cjk {
+  font-family: 'PingFang TC', 'Noto Sans TC', sans-serif;
+}
+
 /* 🔲 Pixel Button Base */
 .pixel-button {
   border: var(--border-width) solid var(--border-color);
