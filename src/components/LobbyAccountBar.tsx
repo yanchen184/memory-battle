@@ -12,7 +12,7 @@ interface LobbyAccountBarProps {
   className?: string;
 }
 
-const linkButton = 'pixel-button shrink-0 px-3 py-2 text-xs font-bold';
+const linkButton = 'pixel-button shrink-0 px-4 py-2 text-sm md:text-base font-bold min-h-[44px]';
 
 function Avatar({ label }: { label: string }) {
   return (
@@ -33,7 +33,7 @@ function content({ account, onLogin, onLogout }: LobbyAccountBarProps) {
           <Avatar label={account.user.name.slice(0, 1)} />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-bold" data-testid="lobby-account-name">{account.user.name}</span>
-            <span className="block text-xs" style={{ color: '#3e9e52' }}>✓ 伺服器已驗證大廳帳號</span>
+            <span className="block text-sm" style={{ color: '#3e9e52' }}>✓ 伺服器已驗證大廳帳號</span>
           </span>
           <button type="button" onClick={onLogout} className={linkButton} style={{ background: 'var(--bg-card)' }}>
             登出
@@ -56,7 +56,7 @@ function content({ account, onLogin, onLogout }: LobbyAccountBarProps) {
           <Avatar label="?" />
           <span className="min-w-0 flex-1">
             <span className="block font-bold">訪客</span>
-            <span className="block text-xs text-[var(--text-muted)]">登入後以大廳帳號名稱入座</span>
+            <span className="block text-sm text-[var(--text-muted)]">登入後以大廳帳號名稱入座</span>
           </span>
           <button type="button" onClick={onLogin} className={linkButton} style={{ background: '#6bcf7f' }}>
             用大廳帳號登入
