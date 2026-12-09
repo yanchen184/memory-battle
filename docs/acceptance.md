@@ -6,12 +6,14 @@
 
 ### 原規則（Concentration）與本作偏離
 
+規則來源：Wikipedia〈Concentration (card game)〉Rules 段（https://en.wikipedia.org/wiki/Concentration_(card_game)，2026-12-09 讀取）：牌全部蓋著排開；輪到的人翻兩張，配成一對就拿走並再翻一次，配不成就蓋回、換左手邊的人；最後一對被拿走時結束，對數多者勝，可以平手。原文沒有規定誰先手。
+
 | 項目 | 原規則 | 本作 | 依據 |
 |---|---|---|---|
 | 配對成功 | 拿走這對、得 1 對，同一人續翻 | 相同；牌留在場上標記所屬玩家 | 留在場上讓兩人都看得到已配對的牌 |
-| 配對失敗 | 兩張蓋回，換人 | 相同 | — |
+| 配對失敗 | 兩張蓋回，換左手邊的人 | 兩張蓋回，換對手（兩人局） | — |
 | 結束 | 最後一對配完，對數多者勝 | 相同；對數相同判平手 | — |
-| 先手 | 最年輕的玩家先 | 固定 1 號座位先 | 線上無法查年齡；L4 實測固定先手的勝率落在 50±4%，沒有先手優勢（見 §2） |
+| 先手 | 原文未規定 | 固定 1 號座位先 | 線上無法查年齡；L4 實測固定先手的勝率落在 50±4%，沒有先手優勢（見 §2） |
 | 回合計時 | 無 | 30 秒；逾時蓋回已翻的牌並換人；翻開第二張後暫停 | 家規：防止線上對手掛機卡住整局 |
 | AI 對手 | 無 | 輕鬆／普通／完美三種，記憶容量 4／6／無限，預設普通 | 人的工作記憶約 7±2 項（Miller, 1956）；容量 6 接近一般人 |
 
@@ -62,7 +64,7 @@
 
 | 截圖 | 評語 | 結果 |
 |---|---|---|
-| desktop-01-home / mobile-01-home | 模式按鈕 ≥ 44px，對戰紀錄可讀 | ✅ |
+| desktop-01-home / mobile-01-home | 一屏內看到標題、帳號卡、三個模式按鈕（≥ 44px）、最近 3 場戰績；中英數同一套字型 | ✅ |
 | desktop-02-setup / mobile-02-setup | 截圖改為等表單進場動畫結束（opacity=1）才拍；難度與棋盤按鈕 44px | ✅ |
 | desktop-03-board | 原本上下堆疊，棋盤超出 900px 要捲動；改為左右面板＋中央棋盤，牌高依視窗高計算 | ✅ |
 | mobile-03-board | 390 寬 4 欄牌完整；下方自己的面板要往下捲才看得到，中間分數條同時顯示雙方分數，所以保留 | ✅（已知取捨） |
@@ -84,9 +86,26 @@
 
 手機 390 規則：不可橫向捲動、對局時我方面板要在首屏看得到、點擊區 ≥44px。
 
+### Pixel-match（桌機 1440×900 大廳進入）
+
+目標稿：`docs/screenshots/uiux/target-desktop-entry.png`；實作：`docs/screenshots/uiux/actual-desktop-entry.png`（本機 dev，大廳 SDK 載不到所以帳號列為錯誤狀態，並預先寫入 3 筆戰績）；並排圖：`docs/screenshots/uiux/compare-desktop-entry.png`。
+
+| 元素 | 目標 | 實作 | 結果 |
+|---|---|---|---|
+| 版面順序 | 標題 → 副標 → 帳號卡 → 三個模式 → 最近戰績 → 版本 | 同 | ✅ |
+| 內容欄寬 | ≈ 600 | 600 | ✅ |
+| 標題 | ≈ 600×100，青色描邊 | 517×92（84px） | ✅ |
+| 帳號卡 | ≈ 600×100，頭像＋名稱＋狀態＋登出 | 600×71，頭像＋狀態＋按鈕 | ⚠️ 本機無大廳帳號，只能看錯誤狀態；已驗證狀態在正式站驗 |
+| 模式按鈕 | ≈ 600×78，圖示＋文字 | 600×84 | ✅ |
+| 最近戰績 | 3 列：模式＋格數｜比分｜勝／敗／平 | 同 | ✅ |
+| 字型 | 像素中文字型 | 系統黑體（PingFang TC／Noto Sans TC） | ⚠️ 專案沒有像素中文字型，Press Start 2P 沒有中文字形 |
+| 圖示 | 像素圖示 | emoji | ⚠️ 需要 Codex 產像素圖示，12/14 前不可用 |
+
+手機 390 目標稿需要 Codex 生圖，12/14 前不可用，本輪未做手機 pixel-match。
+
 ### Pixel-match（桌機 1440×900 對局畫面）
 
-目標稿：`docs/screenshots/uiux/target-desktop-board.png`；實作：`docs/screenshots/uiux/desktop-03-board.png`。實作數值用 Playwright `boundingBox` 量，目標數值從目標稿量像素。
+目標稿：`docs/screenshots/uiux/target-desktop-board.png`；實作：`docs/screenshots/uiux/desktop-03-board.png`；並排圖：`docs/screenshots/uiux/compare-desktop-board.png`。實作數值用 Playwright `boundingBox` 量，目標數值從目標稿量像素。
 
 | 元素 | 目標 | 實作 | 結果 |
 |---|---|---|---|

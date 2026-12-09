@@ -94,6 +94,21 @@ describe('戰績', () => {
     expect(screen.getByText('乙 勝')).toBeTruthy()
   })
 
+  it('HIS-10 AI 與線上戰績以本機玩家視角顯示勝／敗／平，最多 3 筆', () => {
+    const game = (gameId: string, mode: 'ai' | 'online', a: number, b: number, at: number) =>
+      buildGameRecord({ gameId, mode, gridSize: '6x6', startedAt: at, endedAt: at + 1000,
+        seats: [{ name: '我', score: a }, { name: mode === 'ai' ? 'AI・輕鬆' : '對手', score: b }] })
+    gameHistory.saveGame(game('o-1', 'online', 9, 9, 1))
+    gameHistory.saveGame(game('o-2', 'online', 2, 7, 2))
+    gameHistory.saveGame(game('a-1', 'ai', 8, 6, 3))
+    gameHistory.saveGame(record)
+    render(<HistoryPanel />)
+    const rows = screen.getAllByTestId('history-row').map((row) => row.textContent)
+    expect(rows).toHaveLength(3)
+    expect(rows.find((t) => t?.includes('AI・輕鬆'))).toMatch(/8 對 6勝$/)
+    expect(rows.find((t) => t?.includes('線上'))).toMatch(/2 對 7敗$/)
+  })
+
   it('HIS-7 沒有戰績時顯示空狀態', () => {
     render(<HistoryPanel />)
     expect(screen.getByText(/還沒有戰績/)).toBeTruthy()

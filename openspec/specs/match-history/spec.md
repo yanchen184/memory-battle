@@ -55,11 +55,15 @@
 - **THEN** 標題為「🎉 勝利！」並顯示勝者名字
 
 ### Requirement: 選單顯示戰績
-選單 SHALL 顯示最近 5 場與總勝敗統計，沒有戰績時顯示空狀態。
+選單 SHALL 顯示最近 3 場與總勝敗統計，沒有戰績時顯示空狀態（`src/components/HistoryPanel.tsx`）。每列為「模式＋格數｜比分｜結果」。
 
 #### Scenario: 有戰績（HIS-6、UI-2）
 - **WHEN** 已有戰績時回到選單
-- **THEN** 戰績區列出對局、模式與勝者
+- **THEN** 戰績區列出對局、模式與勝者；本地雙人的結果寫「勝者名 勝」
+
+#### Scenario: AI 與線上以本機玩家看勝負（HIS-10）
+- **WHEN** 已有超過 3 場戰績，其中有 AI 與線上對局
+- **THEN** 只列最近 3 場；AI 與線上的結果以 1 號座位看寫「勝」「敗」「平」
 
 #### Scenario: 沒有戰績（HIS-7、UI-1）
 - **WHEN** 第一次開啟
@@ -69,7 +73,7 @@
 
 | 條件 | 測試 | 狀態 |
 |---|---|---|
-| HIS-1～HIS-9 | `tests/unit/history.test.tsx` | 通過 |
+| HIS-1～HIS-10 | `tests/unit/history.test.tsx` | 通過 |
 | ONL-4、ONL-5 | `tests/unit/online.test.ts` | 通過 |
 | UI-1～UI-4 | `tests/e2e/game.spec.ts` | 通過（HEAD 正式建置） |
 
