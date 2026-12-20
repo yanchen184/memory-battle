@@ -172,6 +172,20 @@
 
 查不到「打不開」的根因：正式站部署的 bundle 與 master 一致，`/health` 回 ok。
 
+### 結果（2026-12-20，部署 master `7e7bb83` 後）
+
+wrangler Version `607844b3-74cd-48df-bd22-ed8b70e969b6`。正式站 bundle `index-DUrqjAoA.js`、`index-DChsPca3.css` 與本機 build 相同。
+
+| 條件 | chromium | firefox | webkit |
+|---|---|---|---|
+| 步驟 | 15/15 | 15/15 | 15/15 |
+| 線上局房號與結算 | `C70EA157` host「🎉 勝利！」／guest「😢 落敗」 | `4F84ADEE` 同左 | `D3929425` 同左 |
+| console 錯誤、失敗請求、4xx/5xx | 0／0／0 | 0／0／0 | 0／0／0 |
+
+截圖與報告在 `docs/screenshots/prod/<瀏覽器>-*.png`、`<瀏覽器>-report.json`，帳號名稱、頭像與帳號欄位已遮蓋。
+
+Windows 版 Playwright webkit 不套用 `backface-visibility`，牌背的「?」被正面的白底蓋住，牌看起來是空白；把 `.card-front` 設成 `display:none` 後「?」就出現。這是測試用 webkit 的限制，未在真 Safari 驗證。
+
 ## 5. 影片（VDD）
 
 播放頁：https://html.yanchen.app/memory-battle-videos/

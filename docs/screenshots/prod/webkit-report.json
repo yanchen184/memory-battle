@@ -1,0 +1,111 @@
+{
+  "at": "2026-12-20T13:08:43.899Z",
+  "browser": "webkit",
+  "lobby": "https://game.yanchen.app",
+  "game": "https://memory.yanchen.app/",
+  "entries": {
+    "desktop-1440": {
+      "metrics": {
+        "url": "https://memory.yanchen.app/",
+        "rootChildren": 1,
+        "overflowX": false,
+        "brokenImages": 0
+      },
+      "consoleErrors": [],
+      "failedRequests": [],
+      "badResponses": []
+    },
+    "mobile-390": {
+      "metrics": {
+        "url": "https://memory.yanchen.app/",
+        "rootChildren": 1,
+        "overflowX": false,
+        "brokenImages": 0
+      },
+      "consoleErrors": [],
+      "failedRequests": [],
+      "badResponses": []
+    },
+    "online": {
+      "consoleErrors": 0,
+      "failed": []
+    }
+  },
+  "results": [
+    {
+      "name": "desktop-1440 大廳卡片進入遊戲",
+      "pass": true,
+      "detail": "url=https://memory.yanchen.app/ root 子元素 1（非白屏），新分頁"
+    },
+    {
+      "name": "desktop-1440 首頁無水平捲動",
+      "pass": true,
+      "detail": "scrollWidth>innerWidth=false"
+    },
+    {
+      "name": "desktop-1440 對 AI 打完一局",
+      "pass": true,
+      "detail": "16 張牌，結算標題「🎉 勝利！」，對局頁水平捲動=false"
+    },
+    {
+      "name": "desktop-1440 console 錯誤",
+      "pass": true,
+      "detail": "0 筆 "
+    },
+    {
+      "name": "desktop-1440 失敗請求",
+      "pass": true,
+      "detail": "failed 0、4xx/5xx 0 "
+    },
+    {
+      "name": "mobile-390 大廳卡片進入遊戲",
+      "pass": true,
+      "detail": "url=https://memory.yanchen.app/ root 子元素 1（非白屏），新分頁"
+    },
+    {
+      "name": "mobile-390 首頁無水平捲動",
+      "pass": true,
+      "detail": "scrollWidth>innerWidth=false"
+    },
+    {
+      "name": "mobile-390 對 AI 打完一局",
+      "pass": true,
+      "detail": "16 張牌，結算標題「🎉 勝利！」，對局頁水平捲動=false"
+    },
+    {
+      "name": "mobile-390 console 錯誤",
+      "pass": true,
+      "detail": "0 筆 "
+    },
+    {
+      "name": "mobile-390 失敗請求",
+      "pass": true,
+      "detail": "failed 0、4xx/5xx 0 "
+    },
+    {
+      "name": "兩個既有大廳帳號登入",
+      "pass": true,
+      "detail": "200/true, 200/true"
+    },
+    {
+      "name": "對戰伺服器驗證兩個帳號",
+      "pass": true,
+      "detail": "兩邊 LobbyAccountBar data-status=verified"
+    },
+    {
+      "name": "兩帳號線上同房打完一局",
+      "pass": true,
+      "detail": "房號 D3929425，結算標題 host「🎉 勝利！」/ guest「😢 落敗」"
+    },
+    {
+      "name": "結算依各自視角顯示勝負",
+      "pass": true,
+      "detail": "🎉 勝利！ / 😢 落敗"
+    },
+    {
+      "name": "線上對局 console 錯誤",
+      "pass": true,
+      "detail": "0 筆 "
+    }
+  ]
+}
