@@ -34,10 +34,10 @@ async function audit(page: Page, file: string): Promise<void> {
   await page.screenshot({ path: `${SHOTS}/${file}.png` })
 }
 
-/** 桌機不捲動就能同時看到整個棋盤與雙方玩家面板。 */
+/** 不捲動就能同時看到整個棋盤、雙方玩家面板與離開鈕（桌機與手機）。 */
 async function expectBoardAndSeatsInView(page: Page): Promise<void> {
   const height = page.viewportSize()!.height
-  for (const selector of ['.game-board', '.game-header-opponent .player-info', '.game-footer-player .player-info']) {
+  for (const selector of ['.game-board', '.game-header-opponent .player-info', '.game-footer-player .player-info', '.game-footer-player button']) {
     const box = (await page.locator(selector).boundingBox())!
     expect(box.y, selector).toBeGreaterThanOrEqual(0)
     expect(box.y + box.height, selector).toBeLessThanOrEqual(height)
@@ -84,7 +84,7 @@ for (const { name, ...options } of VIEWPORTS) {
       await page.getByRole('button', { name: '開始遊戲' }).click()
       await expect(page.locator('[data-card-id]')).toHaveCount(16)
       await waitForDeal(page)
-      if (name === 'desktop') await expectBoardAndSeatsInView(page)
+      await expectBoardAndSeatsInView(page)
       await audit(page, `${name}-03-board`)
 
       await page.locator('[data-card-id]').first().click()
@@ -113,7 +113,7 @@ for (const { name, ...options } of VIEWPORTS) {
       await page.getByRole('button', { name: '開始遊戲' }).click()
       await expect(page.locator('[data-card-id]')).toHaveCount(36)
       await waitForDeal(page)
-      if (name === 'desktop') await expectBoardAndSeatsInView(page)
+      await expectBoardAndSeatsInView(page)
       await audit(page, `${name}-08-board-6x6`)
     })
   })

@@ -58,7 +58,7 @@
 | 版面 | 無水平捲動、文字不截斷、牌面在 390 寬完整顯示 |
 | 桌機一屏 | 1440×900 不捲動就看得到整個棋盤與雙方玩家面板（4x4 與 6x6） |
 
-自動檢查：`tests/e2e/uiux.spec.ts`（`npm run build` 後 `npx playwright test tests/e2e/uiux.spec.ts`），5/5 通過。每張截圖前都量點擊目標 ≥ 44px、`scrollWidth` ≤ 視窗寬；桌機另量棋盤與雙方面板都在視窗內。
+自動檢查：`tests/e2e/uiux.spec.ts`（`npm run build` 後 `npx playwright test tests/e2e/uiux.spec.ts`），5/5 通過。每張截圖前都量點擊目標 ≥ 44px、`scrollWidth` ≤ 視窗寬；桌機與手機都量棋盤、雙方面板與離開鈕不捲動就在視窗內。
 
 ### 截圖與評語（`docs/screenshots/uiux/`）
 
@@ -67,7 +67,7 @@
 | desktop-01-home / mobile-01-home | 一屏內看到標題、帳號卡、三個模式按鈕（≥ 44px）、最近 3 場戰績；中英數同一套字型 | ✅ |
 | desktop-02-setup / mobile-02-setup | 截圖改為等表單進場動畫結束（opacity=1）才拍；難度與棋盤按鈕 44px | ✅ |
 | desktop-03-board | 原本上下堆疊，棋盤超出 900px 要捲動；改為左右面板＋中央棋盤，牌高依視窗高計算 | ✅ |
-| mobile-03-board | 390 寬 4 欄牌完整；下方自己的面板要往下捲才看得到，中間分數條同時顯示雙方分數，所以保留 | ✅（已知取捨） |
+| mobile-03-board | 390×844 不捲動看得到對手列、計時器、4 欄牌、分數條與自己列；牌寬依視窗寬高取最小值，「已配對」移到分數條下方 | ✅ |
 | desktop-04-flipped / mobile-04-flipped | 翻開的牌有翻轉動畫與牌面 | ✅ |
 | desktop-05-result / mobile-05-result | 結算比分、勝方、再玩一次／返回選單兩顆按鈕都 ≥ 44px | ✅ |
 | desktop-06-again / mobile-06-again | 再玩一次後 16 張牌全部蓋回 | ✅ |
@@ -99,9 +99,7 @@
 | 模式按鈕 | ≈ 600×78，圖示＋文字 | 600×84 | ✅ |
 | 最近戰績 | 3 列：模式＋格數｜比分｜勝／敗／平 | 同 | ✅ |
 | 字型 | 像素中文字型 | 系統黑體（PingFang TC／Noto Sans TC） | ⚠️ 專案沒有像素中文字型，Press Start 2P 沒有中文字形 |
-| 圖示 | 像素圖示 | emoji | ⚠️ 需要 Codex 產像素圖示，12/14 前不可用 |
-
-手機 390 目標稿需要 Codex 生圖，12/14 前不可用，本輪未做手機 pixel-match。
+| 圖示 | 像素圖示 | emoji | ⚠️ 未換，待決定是否用 Codex 產像素圖示 |
 
 ### Pixel-match（桌機 1440×900 對局畫面）
 
@@ -117,6 +115,24 @@
 | 棋盤 | ≈ 510×645 | 492×650 | ✅（寬差來自牌寬 5:7 比例） |
 | 牌 | ≈ 105×140 | 99×138 | ✅ |
 | 你的回合／已配對／返回選單位置 | 右面板下方 | 同 | ✅ |
+
+### Pixel-match（手機 390×844 大廳進入與對局）
+
+目標稿：`docs/screenshots/uiux/target-mobile-entry.png`、`target-mobile-board.png`（Codex 生成，977×1610，比例比 390:844 略寬，數值先等比縮到寬 390 再比）。實作：`actual-mobile-entry.png`（正式站登入後首頁，名稱與頭像已遮）、`mobile-03-board.png`。並排圖：`compare-mobile-entry.png`、`compare-mobile-board.png`。實作數值用 Playwright `boundingBox` 量。
+
+| 元素 | 目標（縮到寬 390） | 實作 | 結果 |
+|---|---|---|---|
+| 首頁標題 | 單行 | 318×56，單行 | ✅ |
+| 模式按鈕 | ≈ 349×52 | 370×60 | ✅ |
+| 首頁垂直位置 | 內容靠上 | 內容垂直置中 | ⚠️ 待決定 |
+| 對手列 | ≈ 380×60 | 380×56 | ✅ |
+| 計時器 | ≈ 92×50 | 120×49 | ✅ |
+| 棋盤 | ≈ 323×373 | 320×432 | ✅（牌維持 5:7） |
+| 牌 | ≈ 66×80 | 70×98 | ✅（牌維持 5:7） |
+| 分數條 | ≈ 307 寬 | 280×50 | ✅ |
+| 自己列＋離開鈕 | 全寬，離開鈕在列內 | 自己列 331×56，離開鈕 44×44 在列右側 | ✅ |
+| 不捲動 | 一屏 | `scrollHeight` 844 | ✅ |
+| 圖示／字型 | 像素圖示、像素中文字型 | emoji、系統黑體 | ⚠️ 同桌機，待決定 |
 
 ## 4. 正式站
 
@@ -141,6 +157,20 @@
 | `https://game.yanchen.app/api/games` 列出 memory | ✅ |
 
 正式站截圖含測試帳號名稱，不放進 repo。
+
+### 結果（2026-12-20，master `2a47c98`，修改前）
+
+腳本：`scripts/prod-roundtrip.mjs`（帳號檔由 `LIVE_ACCOUNTS_FILE` 指定，不註冊帳號）。chromium、firefox、webkit 各跑一次。
+
+| 條件 | 結果 |
+|---|---|
+| 1440 與 390 從大廳卡片進入，非白屏、無水平捲動 | ✅ 三瀏覽器 |
+| 桌機、手機各打完一局 AI（16 張牌） | ✅ 三瀏覽器 |
+| 兩個帳號線上同房打完一局，host「🎉 勝利！」、guest「😢 落敗」 | ✅ 三瀏覽器 |
+| console 錯誤、失敗請求、4xx/5xx | 0／0／0 |
+| 步驟 | 15/15 ×3 |
+
+查不到「打不開」的根因：正式站部署的 bundle 與 master 一致，`/health` 回 ok。
 
 ## 5. 影片（VDD）
 

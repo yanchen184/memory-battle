@@ -272,6 +272,15 @@ body {
     --card-gap: 8px;
     font-size: 10px;
   }
+
+  /* 牌寬取三者最小：70px、視窗寬扣留白後平分欄數、視窗高扣面板 330px 後平分列數（5:7 換算） */
+  .game-board {
+    --card-width: min(
+      70px,
+      calc((100vw - 40px) / var(--board-cols, 4) - var(--card-gap)),
+      calc(((100dvh - 330px) / var(--board-rows, 4) - var(--card-gap)) * 5 / 7)
+    );
+  }
 }
 
 @media (min-width: 641px) and (max-width: 1024px) {

@@ -96,7 +96,7 @@ function PlayerInfoComponent({
   return (
     <div
       ref={containerRef}
-      className="player-info relative flex flex-col gap-2 p-4 lg:flex-1 lg:gap-6 lg:p-8"
+      className="player-info relative flex flex-col gap-2 p-4 max-sm:flex-1 max-sm:flex-row max-sm:items-center max-sm:p-2 lg:flex-1 lg:gap-6 lg:p-8"
       style={{
         background: isCurrentTurn ? playerColor : 'var(--bg-card)',
         border: '3px solid var(--border-color)',
@@ -113,10 +113,10 @@ function PlayerInfoComponent({
       />
 
       {/* Top Row: Avatar + Info */}
-      <div className={`flex items-center gap-4 ${isPlayer1 ? 'flex-row' : 'flex-row-reverse'}`}>
+      <div className={`flex items-center gap-4 max-sm:gap-2 max-sm:flex-1 max-sm:min-w-0 ${isPlayer1 ? 'flex-row' : 'flex-row-reverse max-sm:flex-row'}`}>
         {/* Avatar */}
         <div
-          className="avatar relative w-14 h-14 md:w-16 md:h-16 flex items-center justify-center text-3xl flex-shrink-0"
+          className="avatar relative w-10 h-10 text-2xl sm:w-14 sm:h-14 sm:text-3xl md:w-16 md:h-16 flex items-center justify-center flex-shrink-0"
           style={{
             background: 'var(--bg-card)',
             border: '3px solid var(--border-color)',
@@ -138,7 +138,7 @@ function PlayerInfoComponent({
         </div>
 
         {/* Player Info */}
-        <div className={`flex flex-col flex-1 ${isPlayer1 ? 'items-start' : 'items-end'}`}>
+        <div className={`flex flex-col flex-1 ${isPlayer1 ? 'items-start' : 'items-end max-sm:items-start'}`}>
           {/* Name */}
           <span
             className="text-xs md:text-sm lg:text-2xl font-bold uppercase"
@@ -168,7 +168,7 @@ function PlayerInfoComponent({
       {/* Turn indicator text */}
       {isCurrentTurn && (
         <div
-          className={`absolute top-full mt-[12px] whitespace-nowrap ${isPlayer1 ? 'left-4' : 'right-4'} text-xs font-bold uppercase`}
+          className={`absolute top-full mt-[12px] whitespace-nowrap ${isPlayer1 ? 'left-4' : 'right-4'} max-sm:static max-sm:mt-0 max-sm:shrink-0 text-xs font-bold uppercase`}
           style={{ 
             color: 'var(--text-primary)',
             animation: 'pixel-flash 1s steps(2) infinite',
