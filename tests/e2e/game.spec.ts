@@ -123,7 +123,7 @@ test('UI-4 線上以房號加入，中途重新整理會回到原座位，打完
   await expect(host.getByTestId('opponent-offline')).toBeVisible()
   await host.screenshot({ path: `${SHOTS}/online-opponent-offline.png` })
   await expect(guest.locator('[data-card-id]')).toHaveCount(16)
-  await expect(guest.getByText('房間：')).toBeVisible()
+  await expect(guest.getByText('房間：').filter({ visible: true })).toBeVisible()
   await expect(host.getByTestId('opponent-offline')).toBeHidden()
 
   await playToEnd([host, guest])
@@ -162,14 +162,18 @@ test.describe('手機版 390×844', () => {
     const [host] = await openRoom(browser, MOBILE)
     await noHorizontalScroll(host)
     const footer = host.locator('footer')
-    const [card, label, info] = await Promise.all([
+    const [footerBox, card, label, info] = await Promise.all([
+      footer.boundingBox(),
       footer.locator('.player-info').boundingBox(),
       footer.getByText('▶ 你的回合').boundingBox(),
-      footer.getByText(/^房間：/).boundingBox(),
+      host.getByText(/^房間：/).filter({ visible: true }).boundingBox(),
     ])
-    // 回合標籤要落在玩家卡 6px 陰影之外，也不能壓到房號列
-    expect(label!.y).toBeGreaterThan(card!.y + card!.height + 6)
-    expect(info!.y).toBeGreaterThanOrEqual(label!.y + label!.height)
+    // 手機版回合標籤在自己的玩家列內；房號列在分數條下方，不被底部玩家列蓋住
+    expect(label!.x).toBeGreaterThanOrEqual(card!.x)
+    expect(label!.x + label!.width).toBeLessThanOrEqual(card!.x + card!.width)
+    expect(label!.y).toBeGreaterThanOrEqual(card!.y)
+    expect(label!.y + label!.height).toBeLessThanOrEqual(card!.y + card!.height)
+    expect(info!.y + info!.height).toBeLessThanOrEqual(footerBox!.y)
     await host.screenshot({ path: `${SHOTS}/mobile-online.png`, fullPage: true })
   })
 })

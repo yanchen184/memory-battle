@@ -66,10 +66,11 @@ function GameBoardComponent({
   return (
     <div
       ref={boardRef}
-      className="game-board glass-panel p-4 md:p-6 lg:p-8"
+      className="game-board glass-panel p-2 sm:p-4 md:p-6 lg:p-8"
       style={{
         display: 'grid',
         '--board-rows': Math.ceil(cards.length / gridCols),
+        '--board-cols': gridCols,
         gridTemplateColumns: `repeat(${gridCols}, minmax(0, var(--card-width)))`,
         maxWidth: '100%',
         gap: 'var(--card-gap)',

@@ -62,7 +62,7 @@ function TimerComponent({ timeLeft, maxTime, isWarning }: TimerProps) {
   return (
     <div
       ref={containerRef}
-      className="timer flex flex-col items-center gap-2 p-4 w-[120px] lg:w-[150px]"
+      className="timer flex flex-col items-center gap-1 p-2 sm:gap-2 sm:p-4 w-[120px] lg:w-[150px]"
       style={{
         background: 'var(--bg-card)',
         border: '3px solid var(--border-color)',
